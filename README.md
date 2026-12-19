@@ -102,6 +102,36 @@ Use each environment's own pooled database, matching Neon Auth endpoint, cookie 
 
 Keep Playwright settings separate from the app. The existing CI target called `staging` is a legacy test selection. Never point disposable tests at the deployed Staging or Production database.
 
+### Development Redis
+
+Start Docker Desktop. On the prepared workstation, run `docker --context desktop-linux start ibf-dev-redis ibf-dev-rest` if stopped. Reuse the Development REST token from the password manager. Skip the creation commands below when those containers already exist.
+
+On a **fresh workstation only**, generate a unique local token in your password manager. In PowerShell 7, enter it at the masked prompt. The REST container receives it as `SRH_TOKEN` and Docker administrators can inspect it. Never reuse a hosted credential.
+
+```powershell
+docker network create ibf-dev-loopback
+docker run -d --name ibf-dev-redis --network ibf-dev-loopback --tmpfs /data redis:7-alpine redis-server --maxmemory 25mb --maxmemory-policy noeviction
+$env:SRH_TOKEN = Read-Host 'Development REST token' -MaskInput
+try {
+  if ([string]::IsNullOrWhiteSpace($env:SRH_TOKEN)) { throw 'Token required' }
+  docker run -d --name ibf-dev-rest --network ibf-dev-loopback -p 127.0.0.1:18079:80 -e SRH_MODE=env -e SRH_TOKEN -e SRH_CONNECTION_STRING=redis://ibf-dev-redis:6379 hiett/serverless-redis-http:0.0.10
+} finally {
+  Remove-Item Env:SRH_TOKEN
+}
+```
+
+For either setup, start one proxy in a dedicated PowerShell window at the repository root. Leave it running while developing.
+
+```powershell
+$env:PROXY_PORT = '18080'
+$env:PROXY_TARGET = 'http://127.0.0.1:18079'
+node --import tsx scripts/ci/upstash-local-proxy.ts
+```
+
+For Development, set `UPSTASH_REDIS_REST_URL=http://127.0.0.1:18080` and use that same local token for `UPSTASH_REDIS_REST_TOKEN` in the private `.env.local`. Restart the development server after configuration. Keep the E2E proxy and token separate.
+
+### Variable reference
+
 | Variable Name | Group | Public? | Required in Prod? | Purpose | Missing / Failure Behavior |
 |---|---|---|---|---|---|
 | `NEXT_PUBLIC_APP_URL` | Core: App | Yes | **Yes** | Fully qualified canonical origin of the application (e.g. `https://<name>.onrender.com`). | Fails boot / build (`EnvConfigError`). Non-production falls back to `http://localhost:3000`. |

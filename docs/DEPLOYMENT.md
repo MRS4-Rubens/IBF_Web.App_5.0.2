@@ -15,6 +15,12 @@ Prepare credentials first, then configure and verify one environment at a time. 
 
 For each target, retain the prior configuration for rollback. Follow [database role setup](#database-roles), match Auth to the database, and verify sign-in, storage and Redis isolation. Set payment details through Super Admin in that database. Use synthetic data outside Production. Stop on failure before switching another environment. Never share owner credentials with the running app.
 
+### Neon Auth signup
+
+For every target, enable **Sign-up with Email** and **Verify at Sign-up**. Select **Verification code** only. The signup form accepts a six-digit code and cannot complete a link-only confirmation. Keep Neon Auth responsible for these messages. Allow localhost only for Development and runner E2E. For hosted services, verify the matching HTTPS origin and password reset redirect.
+
+Before activation, use an approved test inbox to verify signup, resend and successful entry of the newest code. Keep verification enabled throughout.
+
 ## Everyday flow
 1. Work happens on a branch (never directly on `main`).
 2. Open a pull request. GitHub runs **five required checks**: Quality gates (typecheck, lint ratchet, migration-history check, tests, production build), Dependency audit, Real-Postgres integration tests, E2E staging configuration, and Playwright E2E Suite (the PR built and started on the runner against a test database).
