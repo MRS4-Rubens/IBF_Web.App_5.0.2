@@ -23,7 +23,8 @@ A GST billing and invoicing web application for Indian small businesses.
 
 3. Copy `.env.example` to `.env.local` and configure required local values:
    ```bash
-   cp .env.example .env.local
+   # New Development setup only. Preserve any existing configuration.
+   cp -n .env.example .env.local
    ```
    **Minimum to start the app locally.** The server refuses to start without the Core group (checked at boot by `lib/env-boot.ts`, development included):
    - `DATABASE_URL` (+ `DATABASE_URL_UNPOOLED` for migrations; use matching pooled and direct URLs and follow [role setup](docs/DEPLOYMENT.md#database-roles) before seeding);
@@ -90,6 +91,47 @@ The repository defines 31 scripts in `package.json`. Use `pnpm verify` as the st
 
 Environment variables are validated centrally and lazily via `lib/env.ts`, split into Core, Feature, Ops, and Build groups.
 
+Use each environment's own pooled database, matching Neon Auth endpoint, cookie secret, cron secret and admin identity. Keep direct migration credentials in the migration process. The table below describes the intended configuration. Copying the template does not switch CI or deployed services.
+
+| Environment | Redis | Login and PDF rendering | Email and monitoring |
+| --- | --- | --- | --- |
+| Development | Local REST proxy on port 18080 | Omit Turnstile and PDF keys by default | Leave Brevo and Sentry off |
+| E2E | Disposable CI proxy on port 8080 | Omit Turnstile and PDF keys for normal runs | Use test identities and omit Brevo and Sentry |
+| Staging | Authenticated Render internal URL only | Staging Turnstile pair and PDF token | Staging Sentry. Keep Brevo off until sandbox and recipient controls are verified |
+| Production | Upstash HTTPS and matching token | Production Turnstile pair and PDF token | Production Sentry and verified Brevo sender for invoice email |
+
+Keep Playwright settings separate from the app. The existing CI target called `staging` is a legacy test selection. Never point disposable tests at the deployed Staging or Production database.
+
+### Development Redis
+
+Start Docker Desktop. On the prepared workstation, run `docker --context desktop-linux start ibf-dev-redis ibf-dev-rest` if stopped. Reuse the Development REST token from the password manager. Skip the creation commands below when those containers already exist.
+
+On a **fresh workstation only**, generate a unique local token in your password manager. In PowerShell 7, enter it at the masked prompt. The REST container receives it as `SRH_TOKEN` and Docker administrators can inspect it. Never reuse a hosted credential.
+
+```powershell
+docker network create ibf-dev-loopback
+docker run -d --name ibf-dev-redis --network ibf-dev-loopback --tmpfs /data redis:7-alpine redis-server --maxmemory 25mb --maxmemory-policy noeviction
+$env:SRH_TOKEN = Read-Host 'Development REST token' -MaskInput
+try {
+  if ([string]::IsNullOrWhiteSpace($env:SRH_TOKEN)) { throw 'Token required' }
+  docker run -d --name ibf-dev-rest --network ibf-dev-loopback -p 127.0.0.1:18079:80 -e SRH_MODE=env -e SRH_TOKEN -e SRH_CONNECTION_STRING=redis://ibf-dev-redis:6379 hiett/serverless-redis-http:0.0.10
+} finally {
+  Remove-Item Env:SRH_TOKEN
+}
+```
+
+For either setup, start one proxy in a dedicated PowerShell window at the repository root. Leave it running while developing.
+
+```powershell
+$env:PROXY_PORT = '18080'
+$env:PROXY_TARGET = 'http://127.0.0.1:18079'
+node --import tsx scripts/ci/upstash-local-proxy.ts
+```
+
+For Development, set `UPSTASH_REDIS_REST_URL=http://127.0.0.1:18080` and use that same local token for `UPSTASH_REDIS_REST_TOKEN` in the private `.env.local`. Restart the development server after configuration. Keep the E2E proxy and token separate.
+
+### Variable reference
+
 | Variable Name | Group | Public? | Required in Prod? | Purpose | Missing / Failure Behavior |
 |---|---|---|---|---|---|
 | `NEXT_PUBLIC_APP_URL` | Core: App | Yes | **Yes** | Fully qualified canonical origin of the application (e.g. `https://<name>.onrender.com`). | Fails boot / build (`EnvConfigError`). Non-production falls back to `http://localhost:3000`. |
@@ -112,35 +154,40 @@ Environment variables are validated centrally and lazily via `lib/env.ts`, split
 | `EMAIL_FROM` | Feature: Email | No | **Yes** (Email) | Sender verified in Brevo, as `email` or `Name <email>` (pilot: your Gmail). | Fails callers on use. Must match sender format pattern. |
 | `UPSTASH_REDIS_REST_URL` | Feature: Rate Limit | No | Yes for REST | Use Upstash HTTPS in Production. Outside Render, HTTP on localhost or 127.0.0.1 is allowed in development or when validation is skipped for isolated tests. Omit on Staging. | Invalid settings are logged at boot. Callers apply their rate limit failure policy. |
 | `UPSTASH_REDIS_REST_TOKEN` | Feature: Rate Limit | No | Yes for REST | Use the token for the matching REST endpoint. Omit on Staging. | Invalid settings prevent REST operations. |
+| `NEXT_PUBLIC_LOGIN_TURNSTILE_SITE_KEY` | Login | Yes | Render | Public site key for this hostname. | Omit both keys for normal local tests. |
+| `LOGIN_TURNSTILE_SECRET_KEY` | Login | No | Render | Server secret paired with the site key. | Render requires login verification. |
+| `TRUSTED_CLIENT_IP_INGRESS` | Network | No | No | Leave unset. | Forwarded client IP trust stays off. |
 | `STAGING_REDIS_INTERNAL_URL` | Feature: Rate Limit | No | Staging only | Set the authenticated internal Redis URL only on the Render service named `ibf-staging`. Leave both Upstash REST variables unset there. | Staging rejects missing or mixed credentials without falling back to Production. |
 | `CRON_SECRET` | Core: Cron | No | **Yes** | Bearer secret authorizing the cron endpoints (`/api/cron/retry-invoice-archival`, `/api/cron/daily-notifications`), sent by cron-job.org. | Fails boot (`EnvConfigError`). Must be at least 32 characters long. |
 | `PLATFORM_ADMIN_USER_IDS` | Core: Admin | No | **Yes** (or emails) | Comma-separated list of platform administrator user IDs (preferred). | Fails boot if both admin IDs and admin emails are unset. |
 | `PLATFORM_ADMIN_EMAILS` | Core: Admin | No | **Yes** (or IDs) | Comma-separated list of platform administrator emails (fallback for verified emails). | Fails boot if both admin IDs and admin emails are unset. |
 | `SENTRY_DSN` | Ops: Monitoring | No | Recommended | Private Sentry DSN for server-side error capturing (Node.js and Edge runtimes). | Server Sentry initialization skipped; server errors unmonitored. |
 | `NEXT_PUBLIC_SENTRY_DSN` | Ops: Monitoring | Yes | Recommended | Public Sentry DSN for scrubbed browser telemetry. | Browser Sentry initialization skipped; client errors unmonitored. |
-| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Ops: Monitoring | Yes | Recommended | Sentry environment name (`test` during go-live testing, `production` after the switch). Read at build time. | Falls back to `NODE_ENV`. |
+| `NEXT_PUBLIC_SENTRY_RELEASE` | Monitoring | Yes | Automatic | Next.js supplies the public release from `RENDER_GIT_COMMIT`. | Empty without commit metadata. |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Ops: Monitoring | Yes | Recommended | Sentry environment name (`staging` on Staging, `production` on Production). Read at build time. | Falls back to `NODE_ENV`. |
 | `SENTRY_AUTH_TOKEN` | Build: Sentry | No | **Yes** (Build) | Sentry authentication token for uploading source maps during production builds. | Build issues a console warning; source maps are not uploaded to Sentry. |
 | `SENTRY_ORG` | Build: Sentry | No | **Yes** (Build) | Sentry organization slug used by `withSentryConfig` in `next.config.mjs`. | Build issues a console warning; source maps are not uploaded to Sentry. |
 | `SENTRY_PROJECT` | Build: Sentry | No | **Yes** (Build) | Sentry project slug used by `withSentryConfig` in `next.config.mjs`. | Build issues a console warning; source maps are not uploaded to Sentry. |
 | `SKIP_ENV_VALIDATION` | Build: CI | No | No | Skips boot-time environment validation during local builds and CI quality jobs (`1`). | Strictly ignored on Render (`RENDER=true`). |
 | `TEST_DATABASE_URL` | Tests: RealDB | No | No | Connection string for dedicated disposable test database used in `pnpm test:realdb`. | Real-database tests fail immediately if unset (`url-guard.ts`). |
 | `TEST_DATABASE_IS_DISPOSABLE` | Tests: RealDB | No | No | Explicit confirmation flag (`1`) required when running real-DB tests on remote hosts. | Real-database tests refuse execution against non-localhost targets. |
+| `E2E_TARGET` | Tests: E2E | No | CI | Workflow selects staging or isolated. | Keep out of app deployments. |
 | `E2E_BASE_URL` | Tests: E2E | No | No | Address of the app under test: `http://localhost:3000` (the PR built and started on the CI runner). | Required: the suite refuses to start (env validation in `e2e/support/env.ts`). |
 | `E2E_CONFIRM_STAGING` | Tests: E2E | No | No | Affirmative safety string (`yes-this-is-not-production`) required before running E2E. | E2E suite aborts immediately if absent or invalid. |
 | `E2E_FORBIDDEN_HOSTS` | Tests: E2E | No | No | Comma-separated deny list of production hostnames to prevent targeting production. | E2E suite aborts if target matches any forbidden host. |
-| `E2E_DATABASE_URL` | Tests: E2E | No | No | Database connection string for the isolated staging Neon branch (used for verification queries). | Required: the suite refuses to start. |
-| `E2E_DB_HOST_ALLOWLIST` | Tests: E2E | No | No | Comma-separated allowlist of permitted staging database hostnames. | Required; the suite aborts if the database host is not allowlisted. |
+| `E2E_DATABASE_URL` | Tests: E2E | No | No | Database connection string for the dedicated E2E database (used for verification queries). | Required: the suite refuses to start. |
+| `E2E_DB_HOST_ALLOWLIST` | Tests: E2E | No | No | Comma-separated allowlist of permitted E2E database hostnames. | Required; the suite aborts if the database host is not allowlisted. |
 | `E2E_FORBIDDEN_DB_HOSTS` | Tests: E2E | No | No | Comma-separated deny list of production database hostnames. | Required; the suite aborts if the database host matches one. |
 | `E2E_VERIFY_MODE` | Tests: E2E | No | No | How signup e-mails are verified: `db` (mark verified directly in the test DB; `direct_db` is an alias). The CI workflow forces `db`. | Defaults to `db`. |
 | `E2E_EXPECT_VERIFICATION_REQUIRED` | Tests: E2E | No | No | Flag indicating whether email verification is enforced on signup (`true`/`false`). | Defaults to `true`. |
 | `E2E_ADMIN_EMAIL` | Tests: E2E | No | No | Email address of the dedicated platform admin account used in E2E tests (must also be in the preview's `PLATFORM_ADMIN_EMAILS`). | Required: the suite refuses to start. |
 | `E2E_ADMIN_PASSWORD` | Tests: E2E | No | No | Password of the E2E platform admin account (8+ characters). | Required: the suite refuses to start. |
-| `E2E_UPSTASH_REST_URL` | Tests: E2E | No | No | Optional, local runs only: Upstash endpoint whose auth rate-limit keys are cleared before a run. CI uses a fresh local Redis and does not flush. | Rate limit cleanup skipped if absent. |
-| `E2E_UPSTASH_REST_TOKEN` | Tests: E2E | No | No | Staging Upstash Redis authentication token. | Rate limit cleanup skipped if absent. |
-| `E2E_UPSTASH_ALLOW_FLUSH` | Tests: E2E | No | No | Permission flag allowing flush of test rate-limit keys on staging Redis. | Defaults to `false`. |
-| `E2E_UPSTASH_HOST_ALLOWLIST` | Tests: E2E | No | No | Hostname allowlist for staging Redis instances permitted to be flushed. | Flush aborted if host not allowlisted. |
+| `E2E_UPSTASH_REST_URL` | Tests: E2E | No | No | Disposable E2E REST endpoint. CI uses a runner-local Redis proxy with flushing enabled. | Rate limit cleanup skipped if absent. |
+| `E2E_UPSTASH_REST_TOKEN` | Tests: E2E | No | No | Disposable E2E Redis authentication token. | Rate limit cleanup skipped if absent. |
+| `E2E_UPSTASH_ALLOW_FLUSH` | Tests: E2E | No | No | Permission flag allowing flush of test rate-limit keys on disposable E2E Redis. | Defaults to `false`. |
+| `E2E_UPSTASH_HOST_ALLOWLIST` | Tests: E2E | No | No | Hostname allowlist for disposable E2E Redis instances permitted to be flushed. | Flush aborted if host not allowlisted. |
 | `E2E_EXPECT_ARCHIVAL` | Tests: E2E | No | No | `true` makes the journey require that finalized PDFs are actually archived. Keep `false` while the PDF provider quota is too small (see the launch-day notes). | Defaults to `false`: archival is checked but not required. |
-| `E2E_UPDATE_A11Y_BASELINE` | Tests: E2E | No | No | Flag (`true`/`1`) to update the axe-core accessibility baseline file `e2e/a11y-baseline.json`. | Baseline is verified without updating when false. |
+| `UPDATE_A11Y_BASELINE` | Tests: E2E | No | No | Flag (`true`/`1`) to update the axe-core accessibility baseline file `e2e/a11y-baseline.json`. | Baseline is verified without updating when false. |
 | `E2E_STAGING_DATABASE_URL_UNPOOLED` | Tests: E2E | No | No | Direct compute unpooled database connection string for running staging migrations. | Staging migration runner fails if unset. |
 
 ### Validation Rules
@@ -195,7 +242,7 @@ Invoice BizFolio runs two scheduled jobs (schedules in `lib/cron/schedules.ts`).
 
 Production runs on **Render** (one Free web service, Singapore, `next start`), with uptime checks from UptimeRobot
 (`/ping`, `/health-db`), a nightly encrypted database backup (`.github/workflows/backup-db.yml`) and the CI checks on
-GitHub. Set-up, environment variables and the test → production switch: [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+GitHub. Production auto-deploy stays off during rollout. Follow the [environment rollout](docs/DEPLOYMENT.md#environment-rollout) before any manual deployment.
 Operational procedures in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md):
 - [Build Configuration Decisions](docs/DEPLOYMENT.md#build-configuration-decisions-opt-003): TypeScript target ES2022, Node 24 pinning, native image rendering, and standalone build decisions.
 - [Monitoring & Alerting](docs/DEPLOYMENT.md#monitoring--alerting-opt-001): UptimeRobot checks, request ID correlation, and Sentry production alert rules.

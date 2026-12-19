@@ -1,11 +1,6 @@
-# Invoice BizFolio — Launch Checklist (₹0 pilot, real launch)
+# Historical pilot checklist
 
-> **Status:** all services decided on 2026-11-18. Nothing below has been built or created yet.
-> **This is the REAL launch setup, not a mock.** We create a **test** version and a **production** version of each service side by side, test everything on the test versions, then **switch Render's values to production** at the end. Production data stays 100% clean.
-> **Goal:** onboard 2 pilot shops (3 users including the owner) for ₹0, then upgrade service by service when people pay.
-> **How to use this file:** work top to bottom and tick each box. In a new Claude session say: *"Read docs/LAUNCH_CHECKLIST.md and continue from the first unticked box."*
-> **Rule:** every approved point here is a requirement. Do not drop sub-points during implementation.
-> Prices and limits were checked on 2026-11-18. Items marked **(unverified)** must be re-checked on the day. Dashboard menu names can change; follow the meaning if a label differs.
+> **Archived November 2026 plan.** Do not execute these steps. The original shared test services, bucket names, credentials and deployment instructions below are historical. Use the [current deployment guide](DEPLOYMENT.md#environment-rollout) and [configuration table](../README.md#environment-variables).
 
 ---
 
