@@ -57,7 +57,7 @@ Keep signup verification enabled. Only Playwright uses the direct bizfolio_e2e_v
 
 ## 4. Running locally
 
-Use a separate checkout without Development's `.env.local`. Keep runner settings in git-ignored `.env.e2e.local`. Never load the entire file into the app process. Check that port 3000 is free and no CI run is using the same database.
+Use a separate checkout without Development's `.env.local`. Keep runner settings in git-ignored `.env.e2e.local`. Never load the entire file into the app process. Check that local ports 3100, 8079 and 8080 are free and no CI run is using the same database. GitHub Actions uses port 3000 on its own runner.
 
 1. Start the local Redis look-alike (Docker Desktop running):
    ```bash
@@ -67,10 +67,16 @@ Use a separate checkout without Development's `.env.local`. Keep runner settings
    ```
 2. In a second terminal: `pnpm e2e:redis-proxy` (listens on `http://127.0.0.1:8080`). Check it:
    `curl -H "Authorization: Bearer e2e-local-srh-token" -H "Content-Type: application/json" -d '["PING"]' http://localhost:8080/` must answer `PONG`.
-3. Build and start the app against the **test** database (`pnpm build && pnpm start` with the same app variables as
-   `e2e.yml`, including `UPSTASH_REDIS_REST_URL=http://localhost:8080` and `SKIP_ENV_VALIDATION=1`), set
-   `E2E_BASE_URL=http://localhost:3000`, then `pnpm e2e`.
-4. Clean up: stop the proxy (Ctrl+C), then `docker stop bm-e2e-srh bm-e2e-redis` and `docker network rm bm-e2e`.
+3. Use the app settings from `e2e.yml` with the isolated test database and Auth endpoint, fake external services,
+   fresh temporary cookie and cron secrets, `UPSTASH_REDIS_REST_URL=http://127.0.0.1:8080`,
+   `SKIP_ENV_VALIDATION=1` and `NEXT_PUBLIC_APP_URL=http://localhost:3100` for both build and start.
+   Run `pnpm build` then `pnpm exec next start -H 127.0.0.1 -p 3100`. Keep migration and verifier credentials out of the app.
+4. Run `pnpm e2e` in a separate terminal with the runner settings, including `E2E_BASE_URL=http://localhost:3100`.
+   Only for the disposable instance above, set `E2E_UPSTASH_REST_URL=http://127.0.0.1:8080`,
+   `E2E_UPSTASH_HOST_ALLOWLIST=127.0.0.1`, the bridge token as `E2E_UPSTASH_REST_TOKEN` and
+   `E2E_UPSTASH_ALLOW_FLUSH=true` for that process so scenarios can reset signup rate limits.
+   Keep the saved flag false and leave `UPDATE_A11Y_BASELINE` unset during ordinary runs.
+5. Stop the app and proxy (Ctrl+C), then `docker stop bm-e2e-srh bm-e2e-redis` and `docker network rm bm-e2e`.
 
 Load env files with `node --env-file`, not shell `source`: the database URLs contain `&`.
 
