@@ -46,17 +46,7 @@ describe('Platform Payee Configuration & Validation', () => {
     ifsc: 'HDFC0001234',
   };
 
-  const stubValidEnv = () => {
-    vi.stubEnv('ADMIN_UPI_ID', validPayee.upiId);
-    vi.stubEnv('ADMIN_UPI_NAME', validPayee.upiName);
-    vi.stubEnv('ADMIN_BANK_NAME', validPayee.bankName);
-    vi.stubEnv('ADMIN_BANK_ACC_NAME', validPayee.accName);
-    vi.stubEnv('ADMIN_BANK_ACC_NO', validPayee.accNo);
-    vi.stubEnv('ADMIN_BANK_IFSC', validPayee.ifsc);
-  };
-
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.clearAllMocks();
     dbState.row = undefined;
     dbState.error = null;
@@ -81,7 +71,7 @@ describe('Platform Payee Configuration & Validation', () => {
     expect(resultUpi.status).toBe('unavailable');
     if (resultUpi.status === 'unavailable') {
       expect(
-        resultUpi.problems.some((p) => p.name === 'ADMIN_UPI_ID' && p.reason === 'placeholder')
+        resultUpi.problems.some((p) => p.name === 'upiId' && p.reason === 'placeholder')
       ).toBe(true);
     }
 
@@ -93,7 +83,7 @@ describe('Platform Payee Configuration & Validation', () => {
     expect(resultAcc.status).toBe('unavailable');
     if (resultAcc.status === 'unavailable') {
       expect(
-        resultAcc.problems.some((p) => p.name === 'ADMIN_BANK_ACC_NO' && p.reason === 'placeholder')
+        resultAcc.problems.some((p) => p.name === 'accNo' && p.reason === 'placeholder')
       ).toBe(true);
     }
   });
@@ -126,66 +116,32 @@ describe('Platform Payee Configuration & Validation', () => {
   });
 
   describe('getAuthoritativePayeeConfig outcomes', () => {
-    it('Outcome 1: DB returns NO row -> env result, source env', async () => {
-      stubValidEnv();
-      dbState.row = undefined;
-      dbState.error = null;
-
-      const res = await getAuthoritativePayeeConfig();
-      expect(res.source).toBe('env');
-      expect(res.status).toBe('configured');
-    });
-
-    it('Outcome 2: Row exists and validates -> database result, source database', async () => {
+    it('disables payments before initial setup and after removal', async () => {
+      const missing = { status: 'unavailable', problems: [{ name: 'PLATFORM_SETTINGS', reason: 'missing' }] };
+      expect(await getAuthoritativePayeeConfig()).toEqual(missing);
       dbState.row = { value: validPayee };
-      dbState.error = null;
+      expect(await getAuthoritativePayeeConfig()).toEqual({ status: 'configured', config: validPayee });
+      dbState.row = { value: { ...validPayee, upiId: 'updated@okhdfc' } };
+      expect(await getAuthoritativePayeeConfig()).toMatchObject({ config: { upiId: 'updated@okhdfc' } });
+      dbState.row = undefined;
+      expect(await getAuthoritativePayeeConfig()).toEqual(missing);
+    });
 
-      const res = await getAuthoritativePayeeConfig();
-      expect(res.source).toBe('database');
-      expect(res.status).toBe('configured');
-      if (res.status === 'configured') {
-        expect(res.config.upiId).toBe(validPayee.upiId);
+    it.each([null, {}, { ...validPayee, accNo: 123 }, { ...validPayee, upiId: 'admin@okaxis' }])(
+      'rejects malformed or incomplete saved details without logging values (%#)', async value => {
+        dbState.row = { value };
+        expect((await getAuthoritativePayeeConfig()).status).toBe('unavailable');
+        expect(loggerMock.logWarn).toHaveBeenCalled();
+        expect(JSON.stringify(loggerMock.logWarn.mock.calls)).not.toContain(validPayee.accNo);
       }
-    });
+    );
 
-    it('Outcome 3: Row exists but does NOT validate -> unavailable, source database, warns, no env fallback', async () => {
-      stubValidEnv();
-      dbState.row = { value: { ...validPayee, upiId: 'admin@okaxis' } };
-      dbState.error = null;
-
-      const res = await getAuthoritativePayeeConfig();
-      expect(res.source).toBe('database');
-      expect(res.status).toBe('unavailable');
-      expect(loggerMock.logWarn).toHaveBeenCalledWith(
-        'payee:db-config',
-        expect.stringContaining('ADMIN_UPI_ID (placeholder)')
-      );
-    });
-
-    it('Outcome 4: Query throws isUndefinedTableError -> warns and returns env result, source env', async () => {
-      stubValidEnv();
-      dbState.error = { code: '42P01', message: 'relation "platform_settings" does not exist' };
-
-      const res = await getAuthoritativePayeeConfig();
-      expect(res.source).toBe('env');
-      expect(res.status).toBe('configured');
-      expect(loggerMock.logWarn).toHaveBeenCalledWith(
-        'payee:db-config',
-        'platform_settings table missing; using env'
-      );
-    });
-
-    it('Outcome 5: Query throws anything else -> logs error and returns unavailable with PLATFORM_SETTINGS unreadable', async () => {
-      const dbErr = new Error('Connection timeout');
-      dbState.error = dbErr;
-
-      const res = await getAuthoritativePayeeConfig();
-      expect(res.source).toBe('database');
-      expect(res.status).toBe('unavailable');
-      expect(loggerMock.logError).toHaveBeenCalledWith('payee:db-config', dbErr);
-      if (res.status === 'unavailable') {
-        expect(res.problems).toEqual([{ name: 'PLATFORM_SETTINGS', reason: 'unreadable' }]);
-      }
+    it.each([{ code: '42P01' }, new Error('Connection timeout')])('disables payments on read errors (%#)', async err => {
+      dbState.error = err;
+      expect(await getAuthoritativePayeeConfig()).toEqual({
+        status: 'unavailable', problems: [{ name: 'PLATFORM_SETTINGS', reason: 'unreadable' }],
+      });
+      expect(loggerMock.logError).toHaveBeenCalled();
     });
   });
 });

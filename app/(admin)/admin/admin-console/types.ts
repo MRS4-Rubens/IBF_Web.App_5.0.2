@@ -94,6 +94,5 @@ export interface AdminConsoleProps {
   users: UserItem[];
   upiConfig: UpiConfig | null;
   payeeConfigIssue?: string | null;
-  payeeSource: 'database' | 'env';
 }
 

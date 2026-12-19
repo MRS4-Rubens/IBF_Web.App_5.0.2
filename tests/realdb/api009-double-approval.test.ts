@@ -1,3 +1,4 @@
+import { syntheticPayee } from '../synthetic-payee';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
@@ -59,6 +60,9 @@ describe('API-009: Double Approval & Claim Concurrency (REAL Postgres)', () => {
     const url = validateTestDatabaseUrl(getTestDatabaseUrl());
     testDb = createTestDbClient(url);
     harnessState.db = testDb;
+    await testDb.insert(schema.platformSettings)
+      .values({ key: 'payee_config', value: syntheticPayee })
+      .onConflictDoNothing();
 
     // Ensure platform admin user exists in DB for foreign keys
     await testDb

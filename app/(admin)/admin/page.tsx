@@ -64,7 +64,10 @@ export default async function AdminPage() {
   // 5. Resolve payee details. FAIL CLOSED: never fabricate values; the console shows a notice instead.
   const upiConfig = payee.status === 'configured' ? payee.config : null;
   const payeeConfigIssue =
-    payee.status === 'unavailable' ? describePayeeProblems(payee.problems) : null;
+    payee.status === 'configured' ? null
+      : payee.problems[0]?.reason === 'unreadable' ? 'Cannot read payment settings. Retry before editing'
+      : payee.problems[0]?.reason === 'missing' && payee.problems[0].name === 'PLATFORM_SETTINGS'
+        ? 'No payment details saved yet' : describePayeeProblems(payee.problems);
   if (payeeConfigIssue !== null) {
     logWarn('admin:payee-config', `Payee configuration problems: ${payeeConfigIssue}`);
   }
@@ -78,7 +81,6 @@ export default async function AdminPage() {
         users={usersProp}
         upiConfig={upiConfig}
         payeeConfigIssue={payeeConfigIssue}
-        payeeSource={payee.source}
       />
     </div>
   );

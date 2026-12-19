@@ -218,9 +218,9 @@ One launch-prep branch, one review, one PR. Never commit to `main` directly.
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | `invoicebizfolio26+support@gmail.com` (**required**: the server won't start without it; **build time**, so change it with **Save, rebuild, and deploy**). Shown on the site; also the **reply-to** of invites and notifications, so replies land in the Support label | same | No |
 | `FEEDBACK_RECIPIENT_EMAIL` | leave unset (= support address) or `…+support@gmail.com` | same | No |
 | `BILLING_EMAIL` | `invoicebizfolio26+billing@gmail.com`: payment-claim notices, sent as "Invoice BizFolio Billing" (unset = the admins) | same | No |
-| `ADMIN_UPI_ID` / `ADMIN_UPI_NAME` | Your real UPI (to test the QR) | same (**shown to customers**) | No |
-| `ADMIN_BANK_NAME` / `ADMIN_BANK_ACC_NAME` / `ADMIN_BANK_ACC_NO` / `ADMIN_BANK_IFSC` | Your bank details | same (**shown to customers**, double-check) | No |
 | ~~`SKIP_ENV_VALIDATION`~~ | **never** | **never** | — |
+
+Before accepting subscriptions, use **Super Admin → Gateways & Settings → Edit Payment Details** to save and verify all six collection fields in the target database. Check the QR destination and bank details on checkout. Only Production should use real details. Existing environment values are ignored by the new version.
 
 ### 4.2 GitHub secrets and variables
 

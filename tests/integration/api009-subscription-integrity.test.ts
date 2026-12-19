@@ -1,3 +1,4 @@
+import { syntheticPayee } from '../synthetic-payee';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -176,6 +177,7 @@ describe('API-009: Subscription approval race and manual override integrity', ()
   beforeAll(async () => {
     pg = new PGlite();
     await applyMigrations(pg, readJournal());
+    await pg.query('INSERT INTO platform_settings (key, value) VALUES ($1, $2)', ['payee_config', JSON.stringify(syntheticPayee)]);
     state.db = drizzle(pg, { schema });
 
     await pg.query(

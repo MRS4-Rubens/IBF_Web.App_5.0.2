@@ -1,3 +1,4 @@
+import { syntheticPayee } from '../synthetic-payee';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -149,6 +150,7 @@ describe('API-010: Quota and entitlement integrity (PGlite)', () => {
   beforeAll(async () => {
     pg = new PGlite();
     await applyMigrations(pg, allTags);
+    await pg.query('INSERT INTO platform_settings (key, value) VALUES ($1, $2)', ['payee_config', JSON.stringify(syntheticPayee)]);
     const db = drizzle(pg, { schema });
     state.db = db;
   }, 60_000);

@@ -31,7 +31,7 @@ A GST billing and invoicing web application for Indian small businesses.
    - `CRON_SECRET` (32+ characters);
    - `PLATFORM_ADMIN_USER_IDS` or `PLATFORM_ADMIN_EMAILS`.
 
-   `NEXT_PUBLIC_APP_URL` defaults to `http://localhost:3000`. Feature variables (storage, PDF, e-mail, Upstash) may stay as placeholders; only the feature that needs them reports an error. Exception: signing up needs a working Upstash Redis, because the signup rate limit fails closed. The checkout page needs the `ADMIN_UPI_*` / `ADMIN_BANK_*` payee values. The full table is in [Environment Variables](#environment-variables); see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for production.
+   `NEXT_PUBLIC_APP_URL` defaults to `http://localhost:3000`. Feature variables (storage, PDF, e-mail, Upstash) may stay as placeholders; only the feature that needs them reports an error. Exception: signing up needs a working Upstash Redis, because the signup rate limit fails closed. For subscription checkout, sign in as Super Admin and open **Gateways & Settings → Edit Payment Details**. Save the UPI ID, UPI display name, bank name, account holder, account number and IFSC in each database. Use synthetic details outside Production. Until valid settings are available, checkout hides payment instructions and blocks new claims. The full table is in [Environment Variables](#environment-variables); see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for production.
 
    **IDRIVE_E2_ENDPOINT** — the iDrive e2 S3 endpoint. Both `s3.<region>.idrivee2.com` and `https://s3.<region>.idrivee2.com` are accepted; trailing slashes are ignored. Must be a bare host without bucket paths, query strings, or credentials.
 
@@ -116,12 +116,6 @@ Environment variables are validated centrally and lazily via `lib/env.ts`, split
 | `CRON_SECRET` | Core: Cron | No | **Yes** | Bearer secret authorizing the cron endpoints (`/api/cron/retry-invoice-archival`, `/api/cron/daily-notifications`), sent by cron-job.org. | Fails boot (`EnvConfigError`). Must be at least 32 characters long. |
 | `PLATFORM_ADMIN_USER_IDS` | Core: Admin | No | **Yes** (or emails) | Comma-separated list of platform administrator user IDs (preferred). | Fails boot if both admin IDs and admin emails are unset. |
 | `PLATFORM_ADMIN_EMAILS` | Core: Admin | No | **Yes** (or IDs) | Comma-separated list of platform administrator emails (fallback for verified emails). | Fails boot if both admin IDs and admin emails are unset. |
-| `ADMIN_UPI_ID` | Ops: Payments | No | **Yes** (Checkout) | Platform payee UPI VPA address (e.g. `merchant@upi`) for manual subscription QR. | `/checkout` fails closed (`status: 'unavailable'`) if missing or placeholder. |
-| `ADMIN_UPI_NAME` | Ops: Payments | No | **Yes** (Checkout) | Platform payee business name displayed on UPI payment apps. | `/checkout` fails closed (`status: 'unavailable'`) if missing. |
-| `ADMIN_BANK_NAME` | Ops: Payments | No | **Yes** (Checkout) | Platform collection bank name for manual NEFT/RTGS/IMPS payments. | `/checkout` fails closed (`status: 'unavailable'`) if missing. |
-| `ADMIN_BANK_ACC_NAME` | Ops: Payments | No | **Yes** (Checkout) | Account holder name for platform manual bank transfer instructions. | `/checkout` fails closed (`status: 'unavailable'`) if missing. |
-| `ADMIN_BANK_ACC_NO` | Ops: Payments | No | **Yes** (Checkout) | Platform collection bank account number (9 to 18 digits). | `/checkout` fails closed (`status: 'unavailable'`) if missing or placeholder. |
-| `ADMIN_BANK_IFSC` | Ops: Payments | No | **Yes** (Checkout) | Platform collection bank IFSC code (e.g. `SBIN0000000`). | `/checkout` fails closed (`status: 'unavailable'`) if missing or placeholder. |
 | `SENTRY_DSN` | Ops: Monitoring | No | Recommended | Private Sentry DSN for server-side error capturing (Node.js and Edge runtimes). | Server Sentry initialization skipped; server errors unmonitored. |
 | `NEXT_PUBLIC_SENTRY_DSN` | Ops: Monitoring | Yes | Recommended | Public Sentry DSN for scrubbed browser telemetry. | Browser Sentry initialization skipped; client errors unmonitored. |
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Ops: Monitoring | Yes | Recommended | Sentry environment name (`test` during go-live testing, `production` after the switch). Read at build time. | Falls back to `NODE_ENV`. |

@@ -11,7 +11,6 @@ import type { UpiConfig } from './types';
 interface SettingsTabProps {
   upiConfig: UpiConfig | null;
   payeeConfigIssue: string | null | undefined;
-  payeeSource: 'database' | 'env';
   copiedKey: string | null;
   onCopy: (text: string, key: string) => void;
   isPending?: boolean;
@@ -21,7 +20,6 @@ interface SettingsTabProps {
 export function SettingsTab({
   upiConfig,
   payeeConfigIssue,
-  payeeSource,
   copiedKey,
   onCopy,
   isPending,
@@ -41,9 +39,7 @@ export function SettingsTab({
             These payment details are presented to customers during the Pro upgrade checkout process.
           </p>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            {payeeSource === 'database'
-              ? 'Live source: saved in app (Edit Payment Details)'
-              : 'Live source: server .env file (not yet saved in app)'}
+            {upiConfig ? 'Payment details saved in this database.' : 'Payment instructions are unavailable.'}
           </p>
         </div>
 

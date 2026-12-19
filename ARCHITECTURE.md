@@ -19,7 +19,7 @@ This app uses Next.js Server Actions as the default way pages talk to the backen
 | `lib/account/` | DPDP data export (`data-export.ts`: business-scoped JSON streamed in pages, storage keys / archival internals / auth ids omitted). The closure request action lives in `lib/actions/account/request-account-closure.ts`. | Phase 4 (OPT-002a) |
 | `lib/audit/` | Append-only audit trail logger (`log.ts`), request context extractor (`request-context.ts`), and profile diff generator (`profile-diff.ts`). | Phase 4 (DB-007) |
 | `lib/business/` | Business profile helpers, logo resolution, and statutory identity lock checks. | Phase 5 & Phase 4 (AUTH-004) |
-| `lib/config/` | App-wide static configuration (`contact.ts` for support & feedback recipient emails, `payee.ts` for admin UPI & bank payee details). | Phase 4 |
+| `lib/config/` | App-wide configuration (`contact.ts` for support & feedback recipient emails, `payee.ts` for subscription payments from the database setting `platform_settings.payee_config`). | Phase 4 |
 | `lib/credit-notes/` | Pure credit-note maths (`derivation.ts`: remaining creditable quantities/amounts, statutory rupee rounding). Transactional finalize/void logic lives in the server actions under `lib/actions/credit-notes/`. | Phase 12 |
 | `lib/hooks/` | Reusable React client hooks (`use-is-client.ts`). | Phase 4 (FE-002) |
 | `lib/actions/` | Server Actions, grouped into one subfolder per business domain (`customers/`, `products/`, `invoices/`, `credit-notes/`, `payments/`, `reports/`, `business/`, `account/`). Each domain folder contains the create/read/update actions for that domain. `_shared/` holds the common wrapper every action uses for validation and error handling — see Phase 4. | Phase 4 (`_shared`), then per domain in later phases |
@@ -867,7 +867,7 @@ To prevent leaking customer payment amounts, subscription plans, business identi
 - Defined in `lib/payments/upi-intent.ts` via `buildUpiPaymentUri(options)`.
 - Follows the NPCI UPI Linking Specifications: `upi://pay?pa=<vpa>&pn=<payee>&am=<amount>&cu=INR&tn=<note>`.
 - **Query Parameter Encoding**: Encoded using standard `encodeURIComponent`, converting spaces to `%20` (never `+`), ensuring compatibility across Indian UPI apps (Google Pay, PhonePe, Paytm, BHIM, CRED).
-- **Payee Name (`pn`)**: Uses `ADMIN_UPI_NAME` (`upiConfig.upiName`, e.g. "Bill Matrix"), NOT bank account holder name (`accName`).
+- **Payee Name (`pn`)**: Uses the saved UPI display name (`upiConfig.upiName`). The account holder name (`accName`) applies to bank transfers.
 - **Amount Formatting (`am`)**: Converted from integer paise to rupees with exactly 2 decimal places (`paise / 100`, fixed to 2 decimals, e.g. `399.00`, `3499.00`).
 - **Transaction Note (`tn`)**: Capped at 50 characters to prevent rejection by bank UPI switches.
 - **Single Source of Pricing Truth**: Checkout options derive amounts exclusively from `PLAN_PRICING` in `lib/subscriptions/entitlements.ts`. Client components receive the pre-calculated `upiPayments` map keyed by `${plan}:${cycle}`.

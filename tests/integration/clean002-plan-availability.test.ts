@@ -1,3 +1,4 @@
+import { syntheticPayee } from '../synthetic-payee';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -108,6 +109,7 @@ describe('CLEAN-002: Plan Availability & Payment Claim Guard', () => {
   beforeAll(async () => {
     pg = new PGlite();
     await applyMigrations(pg, readJournal());
+    await pg.query('INSERT INTO platform_settings (key, value) VALUES ($1, $2)', ['payee_config', JSON.stringify(syntheticPayee)]);
     drizzleDb = drizzle(pg, { schema });
     state.db = drizzleDb;
     // Applying every migration to a fresh PGlite takes >10 s under full-suite load; same budget as the other PGlite suites.
@@ -145,6 +147,21 @@ describe('CLEAN-002: Plan Availability & Payment Claim Guard', () => {
       email: state.sessionUserEmail!,
       role: 'owner',
     });
+  });
+
+  it('blocks claims before upload or insert when no payee is saved', async () => {
+    await drizzleDb.delete(schema.platformSettings);
+    try {
+      const res = await submitPaymentClaim({
+        plan_name: 'essentials', billing_cycle: 'monthly', payment_method: 'upi_id',
+        payment_reference: 'UTR123456789099',
+      });
+      expect(res).toMatchObject({ success: false, error: { code: 'PAYEE_UNAVAILABLE' } });
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(await drizzleDb.select().from(schema.subscriptionRequests)).toHaveLength(0);
+    } finally {
+      await drizzleDb.insert(schema.platformSettings).values({ key: 'payee_config', value: syntheticPayee });
+    }
   });
 
   it('accepts professional plan claim and inserts pending row with correct amount', async () => {
