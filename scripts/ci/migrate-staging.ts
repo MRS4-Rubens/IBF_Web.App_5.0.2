@@ -24,7 +24,6 @@ function runStagingMigration(): void {
   const migrationEnv: NodeJS.ProcessEnv = {
     ...process.env,
     DATABASE_URL_UNPOOLED: databaseUrl,
-    DATABASE_URL: databaseUrl,
   };
 
   try {
@@ -33,8 +32,8 @@ function runStagingMigration(): void {
       stdio: 'inherit',
     });
     console.log('[migrate-staging] Database migration completed successfully.');
-  } catch (error: unknown) {
-    console.error('[migrate-staging] ERROR: Migration failed:', error);
+  } catch {
+    console.error('[migrate-staging] ERROR: Migration failed.');
     process.exit(1);
   }
 }

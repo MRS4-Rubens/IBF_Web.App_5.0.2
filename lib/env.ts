@@ -1,3 +1,4 @@
+import { matchesDatabaseRole } from './db/role-url';
 import { z } from 'zod';
 import { normalizeS3Endpoint } from './storage/normalize-endpoint';
 
@@ -241,18 +242,17 @@ function parseAdminEnv(source: EnvSource): ParseOutcome<AdminEnv> {
 
 export const appEnv: EnvGroup<AppEnv> = defineGroup('app', parseAppEnv);
 
-const databaseEnv: EnvGroup<DatabaseEnv> = defineGroup(
-  'database',
+const databaseEnv: EnvGroup<DatabaseEnv> = defineGroup('database', source =>
   fromSchema(
     'database',
     z.object({
-      DATABASE_URL: z
-        .string()
-        .trim()
-        .refine((value) => /^postgres(?:ql)?:\/\//i.test(value), 'must be a postgres:// or postgresql:// connection string'),
+      DATABASE_URL: z.string().trim().refine(
+        value => matchesDatabaseRole(value, 'app', source),
+        'must be an application connection (pooled bizfolio_app on Neon)',
+      ),
     }),
     (data): DatabaseEnv => data,
-  ),
+  )(source),
 );
 
 const authEnv: EnvGroup<AuthEnv> = defineGroup(

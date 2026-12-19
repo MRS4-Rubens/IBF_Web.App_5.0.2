@@ -94,7 +94,6 @@ jobs:
       E2E_CONFIRM_STAGING: ${{ secrets.E2E_CONFIRM_STAGING }}
       E2E_DATABASE_URL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL) || '' }}
       E2E_STAGING_DATABASE_URL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL) || '' }}
-      E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL_UNPOOLED) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL_UNPOOLED) || '' }}
       E2E_DB_HOST_ALLOWLIST: ${{ (needs.config.outputs.isolated == 'true' && vars.E2E_ISOLATED_DB_HOST_ALLOWLIST) || (needs.config.outputs.isolated == 'false' && vars.E2E_DB_HOST_ALLOWLIST) || '' }}
       E2E_FORBIDDEN_DB_HOSTS: ${{ vars.E2E_FORBIDDEN_DB_HOSTS }}
       E2E_FORBIDDEN_HOSTS: ${{ vars.E2E_FORBIDDEN_HOSTS }}
@@ -155,6 +154,7 @@ jobs:
       - name: Verify isolated test destination before any database or Auth operation
         if: needs.config.outputs.isolated == 'true'
         env:
+          E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL_UNPOOLED) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL_UNPOOLED) || '' }}
           E2E_SHARED_DB_HOSTS: ${{ vars.E2E_DB_HOST_ALLOWLIST }}
         run: pnpm exec tsx scripts/ci/check-isolated-e2e.ts
 
@@ -189,6 +189,8 @@ jobs:
           exit 1
 
       - name: Run staging migrations
+        env:
+          E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL_UNPOOLED) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL_UNPOOLED) || '' }}
         run: pnpm e2e:migrate-staging
 
       - name: Seed tax rates on the disposable database

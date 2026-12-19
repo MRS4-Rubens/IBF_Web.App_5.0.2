@@ -26,7 +26,7 @@ A GST billing and invoicing web application for Indian small businesses.
    cp .env.example .env.local
    ```
    **Minimum to start the app locally.** The server refuses to start without the Core group (checked at boot by `lib/env-boot.ts`, development included):
-   - `DATABASE_URL` (+ `DATABASE_URL_UNPOOLED` for migrations; a disposable Neon branch works);
+   - `DATABASE_URL` (+ `DATABASE_URL_UNPOOLED` for migrations; use matching pooled and direct URLs and follow [role setup](docs/DEPLOYMENT.md#database-roles) before seeding);
    - `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` (32+ characters);
    - `CRON_SECRET` (32+ characters);
    - `PLATFORM_ADMIN_USER_IDS` or `PLATFORM_ADMIN_EMAILS`.
@@ -97,8 +97,8 @@ Environment variables are validated centrally and lazily via `lib/env.ts`, split
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | Core: Contact | Yes | No | Customer-facing support email address rendered in navigation, footer, and help text. | Required in production (the server refuses to start without it). Outside production falls back to the placeholder `support@example.invalid` (`lib/config/contact.ts`). |
 | `FEEDBACK_RECIPIENT_EMAIL` | Core: Contact | No | No | Internal recipient address for user feedback submissions. | Falls back to `NEXT_PUBLIC_SUPPORT_EMAIL` (`lib/config/contact.ts`). |
 | `BILLING_EMAIL` | Core: Contact | No | No | Inbox for payment-claim notices (e.g. a Gmail `+billing` alias, so they arrive labelled). Sent as "Invoice BizFolio Billing". | Unset: notices go to `PLATFORM_ADMIN_EMAILS`. Must be one valid address. |
-| `DATABASE_URL` | Core: Database | No | **Yes** | Neon pooled PostgreSQL connection string used for all application queries. | Fails boot (`EnvConfigError`). Must be valid `postgres://` or `postgresql://`. |
-| `DATABASE_URL_UNPOOLED` | Ops: Database | No | **Yes (Migrations)** | Direct compute Neon PostgreSQL connection string (unpooled) for schema migrations. | Migration scripts (`drizzle.config.ts`, CI workflow) fail if unset. |
+| `DATABASE_URL` | Core: Database | No | **Yes** | Pooled Neon URL for `bizfolio_app` on `neondb`. | Fails boot (`EnvConfigError`). Must be valid `postgres://` or `postgresql://`. |
+| `DATABASE_URL_UNPOOLED` | Ops: Database | No | **Yes (Migrations)** | Direct Neon URL for `bizfolio_migration` on the same endpoint. Keep it outside Render. | Migration scripts (`drizzle.config.ts`, CI workflow) fail if unset. |
 | `NEON_AUTH_BASE_URL` | Core: Auth | No | **Yes** | Base URL of the Neon Auth service for session authentication. | Fails boot (`EnvConfigError`). Must be a valid `https://` URL. |
 | `NEON_AUTH_COOKIE_SECRET` | Core: Auth | No | **Yes** | Symmetric key used to encrypt and sign authentication session cookies. | Fails boot (`EnvConfigError`). Must be at least 32 characters long. |
 | `IDRIVE_E2_ENDPOINT` | Feature: Storage | No | **Yes** (Archival) | S3-compatible endpoint host for iDrive e2 object storage (PDF archival and logos). | Fails callers on use. Logged as issue at boot. Bare host required. |
@@ -174,7 +174,7 @@ Bill Matrix uses Drizzle ORM with PostgreSQL (Neon Serverless).
 
 Migrations are **never applied automatically during deployment**. Schema changes are executed manually via GitHub Actions:
 - Workflow: `.github/workflows/migrate-production.yml` ("Production DB migration (manual)").
-- Guards: Requires creating a fresh Neon backup branch of production first (`backup_branch_created: yes`), typing the exact confirmation phrase `MIGRATE`, and configuring the secret `DATABASE_URL_UNPOOLED` (direct, unpooled connection).
+- Guards: Requires creating a fresh Neon backup branch of production first (`backup_branch_created: yes`), typing the exact confirmation phrase `MIGRATE`, and configuring the protected secret `PRODUCTION_MIGRATION_DATABASE_URL` (mapped to `DATABASE_URL_UNPOOLED` for this step).
 - Safety: The migration executes inside a single database transaction; failure rolls back atomically leaving the database unchanged.
 - **Applied migrations are immutable**: Never edit previously applied migration SQL files or snapshots.
 - **`pnpm db:push` restriction**: `db:push` is permitted **only** on throwaway local sandbox databases; it is strictly forbidden on shared, staging, or production databases.
