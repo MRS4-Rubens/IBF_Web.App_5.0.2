@@ -45,12 +45,6 @@ jobs:
       IDRIVE_E2_BUCKET_NAME: ci-bucket
       IDRIVE_E2_ACCESS_KEY: ci-access-key
       IDRIVE_E2_SECRET_KEY: ci-secret-key
-      ADMIN_UPI_ID: ci@upi
-      ADMIN_UPI_NAME: CI Placeholder
-      ADMIN_BANK_NAME: CI Placeholder Bank
-      ADMIN_BANK_ACC_NAME: CI Placeholder
-      ADMIN_BANK_ACC_NO: '000000000000'
-      ADMIN_BANK_IFSC: CIPH0000000
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

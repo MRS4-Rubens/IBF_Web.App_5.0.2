@@ -93,7 +93,7 @@ export interface AdminConsoleProps {
   businesses: BusinessItem[];
   users: UserItem[];
   upiConfig: UpiConfig | null;
+  payeeMissing?: boolean;
   payeeConfigIssue?: string | null;
-  payeeSource: 'database' | 'env';
 }
 

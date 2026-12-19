@@ -190,7 +190,7 @@ describe('ADMIN-PAYEE-FIX: Admin payee hardening and immutability', () => {
       ifsc: 'HDFC0001111',
     };
 
-    const res1 = await updatePlatformPayeeAction(config1);
+    const res1 = await updatePlatformPayeeAction({ ...config1, createOnly: true });
     expect(res1.success).toBe(true);
 
     const historyRows1 = await pg.query<{
@@ -213,6 +213,11 @@ describe('ADMIN-PAYEE-FIX: Admin payee hardening and immutability', () => {
       accNo: '50200022222222',
       ifsc: 'HDFC0002222',
     };
+
+    const staleSetup = await updatePlatformPayeeAction({ ...config2, createOnly: true });
+    expect(staleSetup).toMatchObject({ success: false, error: { code: 'PAYEE_ALREADY_CONFIGURED' } });
+    const saved = await pg.query("SELECT value FROM platform_settings WHERE key = 'payee_config'");
+    expect(saved.rows).toEqual([{ value: config1 }]);
 
     const res2 = await updatePlatformPayeeAction(config2);
     expect(res2.success).toBe(true);

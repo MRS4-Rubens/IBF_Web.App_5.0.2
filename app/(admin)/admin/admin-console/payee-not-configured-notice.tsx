@@ -6,8 +6,8 @@ export function PayeeNotConfiguredNotice({ issue }: { issue: string | null | und
     >
       <p className="font-bold">Payee details are not configured.</p>
       <p className="mt-1 text-xs leading-relaxed">
-        Customers cannot see payment instructions on /checkout until the server environment is fixed.
-        {issue ? ` Affected variables: ${issue}.` : ''}
+        Use Edit Payment Details in Gateways &amp; Settings to save all six fields before accepting payments.
+        {issue ? ` Details: ${issue}.` : ''}
       </p>
     </div>
   );

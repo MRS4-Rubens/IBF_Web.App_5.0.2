@@ -104,3 +104,7 @@ When accessibility fixes are merged or verified:
 UPDATE_A11Y_BASELINE=1 pnpm e2e --project=quality
 ```
 
+
+## Subscription checkout setup
+
+On the GitHub Actions localhost runner, the test admin saves synthetic payment details through the admin form only if the test database has no payee row. Existing rows are preserved. For manual local runs, save synthetic details under **Super Admin → Gateways & Settings → Edit Payment Details** before testing checkout.

@@ -106,6 +106,18 @@ export const submitPaymentClaim = createAuthenticatedAction(
       );
     }
 
+    // Reject stale checkout submissions before uploading evidence or creating a claim.
+    const payee = await getAuthoritativePayeeConfig();
+    if (payee.status !== 'configured') {
+      throw new ActionError('Payment details are unavailable. If you already paid, keep your reference and contact support.', {
+        code: 'PAYEE_UNAVAILABLE',
+      });
+    }
+    const bankTransfer = input.payment_method === 'bank_transfer';
+    const paidToVpa = bankTransfer ? null : payee.config.upiId;
+    const paidToAccount = bankTransfer ? payee.config.accNo : null;
+    const paidToIfsc = bankTransfer ? payee.config.ifsc : null;
+
     let screenshotKey: string | null = null;
 
     // 4. Handle base64 image upload if provided
@@ -128,21 +140,6 @@ export const submitPaymentClaim = createAuthenticatedAction(
         });
       }
       screenshotKey = key;
-    }
-
-    // 4b. Capture snapshot of active payee details at time of payment (Pattern 3)
-    const activePayee = await getAuthoritativePayeeConfig();
-    let paidToVpa: string | null = null;
-    let paidToAccount: string | null = null;
-    let paidToIfsc: string | null = null;
-
-    if (activePayee.status === 'configured') {
-      if (input.payment_method === 'upi_qr' || input.payment_method === 'upi_id') {
-        paidToVpa = activePayee.config.upiId;
-      } else if (input.payment_method === 'bank_transfer') {
-        paidToAccount = activePayee.config.accNo;
-        paidToIfsc = activePayee.config.ifsc;
-      }
     }
 
     // 5. Insert record into database using authoritative server-side price inside a transaction

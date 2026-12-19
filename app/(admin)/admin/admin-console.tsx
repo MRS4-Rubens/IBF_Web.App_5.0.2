@@ -58,8 +58,8 @@ export function AdminConsole({
   businesses,
   users,
   upiConfig,
+  payeeMissing = false,
   payeeConfigIssue = null,
-  payeeSource,
 }: AdminConsoleProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -200,9 +200,9 @@ export function AdminConsole({
       {/* TAB 5: GATEWAYS & SETTINGS */}
       {activeTab === 'settings' && (
         <SettingsTab
+          payeeMissing={payeeMissing}
           upiConfig={upiConfig}
           payeeConfigIssue={payeeConfigIssue}
-          payeeSource={payeeSource}
           copiedKey={copiedKey}
           onCopy={handleCopy}
           isPending={claims.isPending}

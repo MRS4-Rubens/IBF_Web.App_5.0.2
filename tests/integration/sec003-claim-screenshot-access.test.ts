@@ -1,3 +1,4 @@
+import { syntheticPayee } from '../synthetic-payee';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -143,6 +144,7 @@ describe('SEC-003: Claim screenshot access integration tests (PGlite)', () => {
     pg = new PGlite();
     const journal = readJournal();
     await applyMigrations(pg, journal);
+    await pg.query('INSERT INTO platform_settings (key, value) VALUES ($1, $2)', ['payee_config', JSON.stringify(syntheticPayee)]);
     state.db = drizzle(pg, { schema });
 
     // Seed test businesses

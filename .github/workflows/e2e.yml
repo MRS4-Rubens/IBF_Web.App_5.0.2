@@ -134,12 +134,6 @@ jobs:
       IDRIVE_E2_BUCKET_NAME: e2e-bucket
       IDRIVE_E2_ACCESS_KEY: e2e-access-key
       IDRIVE_E2_SECRET_KEY: e2e-secret-key
-      ADMIN_UPI_ID: e2e@upi
-      ADMIN_UPI_NAME: E2E Placeholder
-      ADMIN_BANK_NAME: E2E Placeholder Bank
-      ADMIN_BANK_ACC_NAME: E2E Placeholder
-      ADMIN_BANK_ACC_NO: '000000000000'
-      ADMIN_BANK_IFSC: TEST0E2E001
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
