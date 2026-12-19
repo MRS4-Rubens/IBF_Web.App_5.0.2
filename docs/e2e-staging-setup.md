@@ -94,4 +94,10 @@ Review the diff in `e2e/a11y-baseline.json` and commit it with the change.
 
 ## 6. Replacing a test target
 
-Do not reset the dedicated project between runs. A replacement requires separate approval, role provisioning, migrations, scoped grants, seed data and an owner-installed verifier restricted to the new branch. Update the isolated credentials and both allowed hosts together. Confirm the old endpoint is excluded before running tests.
+Do not reset the dedicated project between runs. A replacement requires separate approval, role provisioning, migrations, scoped grants and seed data.
+
+For a newly approved E2E project with Neon Auth enabled, use the [one-time verifier setup](sql/install-e2e-verifier.sql).
+Check the project and branch in Neon, substitute its branch ID in both guards and run the SQL as `neondb_owner` outside migrations and CI.
+The login starts without a password. Set it privately with psql's `\password bizfolio_e2e_verifier` on that same direct owner connection.
+Verify the login cannot access Auth tables directly and neither the app nor the migrator can execute the function.
+Update the isolated credentials and both allowed hosts together. Confirm the old endpoint is excluded before running tests.
