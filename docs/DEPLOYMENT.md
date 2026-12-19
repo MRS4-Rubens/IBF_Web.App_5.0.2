@@ -29,12 +29,53 @@
 - Run the same checks locally with `pnpm verify` (plus `pnpm build`).
 - **Local production build:** `pnpm build` on your PC needs a public HTTPS app address, because the build checks `NEXT_PUBLIC_APP_URL`. Use a placeholder that is never served: `NEXT_PUBLIC_APP_URL=https://bm-local.test pnpm build` (PowerShell: `$env:NEXT_PUBLIC_APP_URL='https://bm-local.test'; pnpm build`).
 
+## Database roles
+
+1. Check the Neon project and branch first. All four databases use the name `neondb`. A role name alone cannot identify an environment.
+   On a **new, empty project only**, connect to `neondb` as its owner. Confirm the current database, user and existing roles first. If these roles already exist, verify their effective privileges and skip creation. Never reset existing passwords as part of setup.
+
+   ```sql
+   SELECT current_database(), current_user;
+   SELECT rolname FROM pg_roles WHERE rolname IN ('bizfolio_app', 'bizfolio_migration', 'bizfolio_backup');
+   ```
+
+   Before the first migration, run the following as owner on the confirmed fresh target. The migration login needs database CREATE for the Drizzle ledger schema and schema CREATE for application objects.
+
+   ```sql
+   BEGIN;
+   CREATE ROLE bizfolio_app LOGIN;
+   CREATE ROLE bizfolio_migration LOGIN;
+   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+   GRANT CONNECT ON DATABASE neondb TO bizfolio_app, bizfolio_migration;
+   GRANT CREATE ON DATABASE neondb TO bizfolio_migration;
+   GRANT USAGE ON SCHEMA public TO bizfolio_app;
+   GRANT USAGE, CREATE ON SCHEMA public TO bizfolio_migration;
+   COMMIT;
+   ```
+
+   Only for a fresh Production project, also run the following as owner before applying table grants.
+
+   ```sql
+   BEGIN;
+   CREATE ROLE bizfolio_backup LOGIN;
+   GRANT CONNECT ON DATABASE neondb TO bizfolio_backup;
+   GRANT USAGE ON SCHEMA public TO bizfolio_backup;
+   COMMIT;
+   ```
+
+   Set unique passwords for the new logins privately and save their URLs in the corresponding vault. Verify application and backup logins lack CREATE on both the database and public schema, administrative memberships and Neon Auth access. Stop if those checks fail.
+
+2. Use the pooled `bizfolio_app` URL as `DATABASE_URL` and the matching direct `bizfolio_migration` URL as `DATABASE_URL_UNPOOLED` for migrations. Use the Neon TLS options. Drizzle rejects a missing direct URL or mismatched pair. Keep owner, migration and backup credentials out of the deployed app.
+3. After migrations succeed on a fresh database, run [the scoped grants](../scripts/ops/database-role-grants.sql) in the Neon SQL Editor as `bizfolio_migration` on that exact database. Then verify the application connection and seed tax rates. Review grants when adding tables. There are no default grants on future tables.
+4. The grants cover the 18 application tables. When `bizfolio_backup` exists, they also give it read access to the application tables and Drizzle ledger. The existing full database backup still needs a separate dump and restore check covering provider-managed schemas. Do not assume these grants include Neon Auth.
+5. Only the legacy shared GitHub E2E runner can temporarily use the allowlisted owner connection. Retire that exception at B.4. Before switching isolated E2E, arrange test-only email verification separately. The normal app role must not receive access to modify Neon Auth records.
+
 ## Database migrations (production)
 Use GitHub → Actions → **Production DB migration (manual)** to apply migrations from `main`.
 1. Plan the release so the running app and the database schema stay compatible between the deploy and the manual migration. Use separate releases for incompatible changes or schedule a maintenance window.
 2. Create a fresh Neon backup branch of the active production branch.
 3. Run the workflow from `main` with **backup branch created** set to `yes` and **confirm** set to `MIGRATE`. The designated reviewer approves the job in the `production-migrations` environment.
-4. The job reads `PRODUCTION_MIGRATION_DATABASE_URL` from that environment. Use a direct (unpooled) URL for a role authorized to apply schema changes on the active production database.
+4. The job reads `PRODUCTION_MIGRATION_DATABASE_URL` from that environment. Use the direct `bizfolio_migration` URL for the active production database.
 5. Verify the run succeeded. Restore from the backup branch only as a last resort.
 
 ## Rules for migration files

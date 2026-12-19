@@ -102,20 +102,16 @@ One launch-prep branch, one review, one PR. Never commit to `main` directly.
 - [ ] Enable **Neon Auth** for the project.
 - [ ] Auth settings → Sign-up with Email **ON** → **Verify at Sign-up ON** → method **Verification code** (not link) → email provider **Shared** → application name **Invoice BizFolio**. *(Set on dev 2026-11-19 and live-tested in L4. Never switch it off to make testing easier; live sign-up tests need a throwaway inbox.)*
 - [ ] Settings → Better Auth → **Allow Localhost OFF** (production only: stops sign-in requests from `localhost`).
-- [ ] Note which **database** holds the `neon_auth` schema (usually the default `neondb`). **The app's tables go into that same database**, so one backup contains users too.
+- [ ] Note which **database** holds the `neon_auth` schema (usually the default `neondb`). **The app's tables go into that same database**, then verify coverage of authentication data in a restore drill.
 - [ ] Copy into the password manager (PRODUCTION): pooled connection string → `DATABASE_URL`; direct (unpooled) string → `DATABASE_URL_UNPOOLED`; Auth URL → `NEON_AUTH_BASE_URL`.
 
 **Test project**
 - [ ] New project `bizfolio-test` → same region, Postgres 17, compute 0.25/0.25, Neon Auth ON with the **same code-verification settings**, app name "Invoice BizFolio (TEST)". Keep **Allow Localhost ON** here (the CI browser tests sign in from `http://localhost:3000`).
 - [ ] Copy into the password manager (TEST): pooled URL, direct URL, Auth URL, project ID.
 
-**Set up both databases** (from your PC, in the project folder)
-> Set **both** variables for the target first. `pnpm db:migrate` uses `DATABASE_URL_UNPOOLED` (direct URL), but
-> `pnpm db:seed` writes through the app's normal connection, `DATABASE_URL` (pooled URL). The seed also reads
-> `.env.local`; values set in the terminal win over that file, so nothing goes to the database named there. Close the
-> terminal afterwards so the next command cannot reach this database by mistake.
-- [ ] Test (PowerShell): `$env:DATABASE_URL='<test pooled URL>'; $env:DATABASE_URL_UNPOOLED='<test direct URL>'; pnpm db:migrate; if ($LASTEXITCODE -eq 0) { pnpm db:seed }`
-- [ ] Production, in a **new** terminal: `$env:DATABASE_URL='<prod pooled URL>'; $env:DATABASE_URL_UNPOOLED='<prod direct URL>'; pnpm db:migrate; if ($LASTEXITCODE -eq 0) { pnpm db:seed }`. If the migration prints an error, stop and fix it first; the seed only runs after a clean migration. **After this, do not sign up or create anything on production until section 7.** *(Production was set up this way on 2026-11-19; repeat only for a new database.)*
+**Set up each database separately**
+- [ ] Follow [database roles](DEPLOYMENT.md#database-roles). Confirm the target, apply migrations with the direct migration login, and apply the scoped grants before seeding with the pooled app login.
+- [ ] Use the protected migration workflow for Production. Keep Production credentials out of local configuration. Verify each stage before continuing.
 - [ ] Proof (production): the database has **0** rows in businesses, users, invoices, payments and audit_log, and **`tax_rates` = 4** (0, 5, 18 and 40 %).
 
 ### 3.5 IDrive e2 — three buckets

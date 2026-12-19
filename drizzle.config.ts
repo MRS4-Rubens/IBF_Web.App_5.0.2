@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { defineConfig } from 'drizzle-kit';
+import { migrationUrl } from './lib/db/role-url';
 
-// Local development convenience only. GitHub Actions and Render inject environment variables,
-// and a missing .env.local must not crash non-database commands such as `drizzle-kit check`.
-if (existsSync('.env.local')) {
+// Offline schema commands never load local secrets or require database access.
+const offline = ['check', 'generate', 'up'].includes(process.argv[2] ?? '');
+if (!offline && !process.env.CI && !process.env.RENDER && existsSync('.env.local')) {
   process.loadEnvFile('.env.local');
 }
 
@@ -12,9 +13,7 @@ export default defineConfig({
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: {
-    // Drizzle Kit migrations should use the UNPOOLED/direct connection string to avoid transaction issues with PgBouncer.
-    // We fall back to DATABASE_URL if the unpooled variable isn't set.
-    url: process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || '',
+    url: offline ? '' : migrationUrl(process.env),
   },
   strict: true,
   verbose: true,
