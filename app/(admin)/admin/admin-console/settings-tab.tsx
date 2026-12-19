@@ -10,6 +10,7 @@ import type { UpiConfig } from './types';
 
 interface SettingsTabProps {
   upiConfig: UpiConfig | null;
+  payeeMissing: boolean;
   payeeConfigIssue: string | null | undefined;
   copiedKey: string | null;
   onCopy: (text: string, key: string) => void;
@@ -19,6 +20,7 @@ interface SettingsTabProps {
 
 export function SettingsTab({
   upiConfig,
+  payeeMissing,
   payeeConfigIssue,
   copiedKey,
   onCopy,
@@ -60,6 +62,7 @@ export function SettingsTab({
         key={payeeDialogKey}
         open={editPayeeOpen}
         onOpenChange={setEditPayeeOpen}
+        createOnly={payeeMissing}
         currentConfig={upiConfig}
         isPending={isPending}
         startTransition={startTransition}

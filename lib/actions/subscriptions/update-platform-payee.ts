@@ -32,22 +32,25 @@ export const updatePlatformPayeeAction = createAuthenticatedAction(
           .where(eq(platformSettings.key, 'payee_config'))
           .for('update');
 
-        await tx
-          .insert(platformSettings)
-          .values({
-            key: 'payee_config',
-            value: check.config,
-            updated_by: context.appUser.id,
-            updated_at: now,
-          })
-          .onConflictDoUpdate({
-            target: platformSettings.key,
-            set: {
-              value: check.config,
-              updated_by: context.appUser.id,
-              updated_at: now,
-            },
-          });
+        const details = {
+          value: check.config,
+          updated_by: context.appUser.id,
+          updated_at: now,
+        };
+        if (existing && !input.createOnly) {
+          await tx.update(platformSettings).set(details).where(eq(platformSettings.key, 'payee_config'));
+        } else {
+          // A concurrent first save must never replace the winner or create a false audit entry.
+          const [created] = await tx.insert(platformSettings)
+            .values({ key: 'payee_config', ...details })
+            .onConflictDoNothing({ target: platformSettings.key })
+            .returning({ key: platformSettings.key });
+          if (!created) {
+            throw new ActionError('Payment details were saved by another admin. Refresh to review them.', {
+              code: 'PAYEE_ALREADY_CONFIGURED',
+            });
+          }
+        }
 
         await tx.insert(platformSettingsHistory).values({
           key: 'payee_config',

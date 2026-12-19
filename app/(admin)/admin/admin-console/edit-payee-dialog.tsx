@@ -11,6 +11,7 @@ import type { UpiConfig } from './types';
 interface EditPayeeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  createOnly: boolean;
   currentConfig: UpiConfig | null;
   isPending?: boolean;
   startTransition?: TransitionStartFunction;
@@ -19,6 +20,7 @@ interface EditPayeeDialogProps {
 export function EditPayeeDialog({
   open,
   onOpenChange,
+  createOnly,
   currentConfig,
   isPending: externalPending,
   startTransition,
@@ -27,6 +29,7 @@ export function EditPayeeDialog({
   const isBusy = externalPending ?? localPending;
   const [error, setError] = useState<string | null>(null);
 
+  const [initialCreateOnly] = useState(createOnly);
   const [form, setForm] = useState({
     upiId: currentConfig?.upiId || '',
     upiName: currentConfig?.upiName || '',
@@ -54,6 +57,7 @@ export function EditPayeeDialog({
 
     const runAction = async () => {
       const result = await updatePlatformPayeeAction({
+        createOnly: initialCreateOnly,
         upiId: form.upiId.trim(),
         upiName: form.upiName.trim(),
         bankName: form.bankName.trim(),
@@ -92,7 +96,7 @@ export function EditPayeeDialog({
               className="-mx-5 -mt-5 -top-5"
             />
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <form data-create-only={initialCreateOnly} onSubmit={handleSubmit} className="mt-4 space-y-4">
               {error && (
                 <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
                   <AlertCircle className="size-4 shrink-0" />

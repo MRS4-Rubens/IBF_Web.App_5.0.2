@@ -155,6 +155,7 @@ describe('CLEAN-002: Plan Availability & Payment Claim Guard', () => {
       const res = await submitPaymentClaim({
         plan_name: 'essentials', billing_cycle: 'monthly', payment_method: 'upi_id',
         payment_reference: 'UTR123456789099',
+        screenshot_base64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
       });
       expect(res).toMatchObject({ success: false, error: { code: 'PAYEE_UNAVAILABLE' } });
       expect(mockUpload).not.toHaveBeenCalled();

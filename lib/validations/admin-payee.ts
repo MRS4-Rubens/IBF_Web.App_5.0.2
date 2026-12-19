@@ -7,6 +7,7 @@ import {
 } from '@/lib/config/payee';
 
 export const updatePlatformPayeeSchema = z.object({
+  createOnly: z.boolean().optional(),
   upiId: z.string().trim().regex(UPI_ID_PATTERN, 'Invalid UPI ID format (e.g. name@bank)'),
   upiName: z.string().trim().regex(DISPLAY_TEXT_PATTERN, 'Recipient display name must be between 2 and 100 characters'),
   bankName: z.string().trim().regex(DISPLAY_TEXT_PATTERN, 'Bank name must be between 2 and 100 characters'),

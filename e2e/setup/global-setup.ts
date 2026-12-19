@@ -138,7 +138,7 @@ export default async function globalSetup(): Promise<void> {
           await expect(field).toHaveValue('');
           await field.fill(value);
         }
-        await page.getByRole('button', { name: 'Save Payee Details' }).click();
+        await page.locator('form[data-create-only="true"]').getByRole('button', { name: 'Save Payee Details' }).click();
         await expect(page.getByText(syntheticPayee.upiId, { exact: true })).toBeVisible({ timeout: 15_000 });
       }
     }
