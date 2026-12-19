@@ -173,7 +173,7 @@ export type EmailEnv = Readonly<{ BREVO_API_KEY: string; EMAIL_FROM: string }>;
 export type RateLimitEnv = Readonly<{
   UPSTASH_REDIS_REST_URL: string;
   UPSTASH_REDIS_REST_TOKEN: string;
-}>;
+}> | Readonly<{ STAGING_REDIS_INTERNAL_URL: string }>;
 
 /* ------------------------------------------------------------------ */
 /* CORE groups                                                          */
@@ -369,7 +369,7 @@ const emailEnv: EnvGroup<EmailEnv> = defineGroup(
 
 /**
  * Plain http:// is accepted ONLY for a loopback Redis REST endpoint (the serverless-redis-http container used by the
- * CI browser tests) and ONLY when validation is skipped, which never happens on Render.
+ * CI browser tests) in local development or isolated validation-skipped runs, never on Render.
  */
 const isLocalHttpUrl = (value: string): boolean => {
   const url = parseHttpUrl(value);
@@ -387,7 +387,26 @@ function rateLimitSchema(allowLocalHttp: boolean) {
 }
 
 function parseRateLimitEnv(source: EnvSource): ParseOutcome<RateLimitEnv> {
-  return fromSchema('rateLimit', rateLimitSchema(isEnvValidationSkipped(source)), (data): RateLimitEnv => data)(source);
+  const staging = source.RENDER === 'true' && source.RENDER_SERVICE_NAME === 'ibf-staging';
+  if (staging || source.STAGING_REDIS_INTERNAL_URL?.trim()) {
+    // Never fall back to Production counters when Staging is misconfigured.
+    const schema = z.object({
+      STAGING_REDIS_INTERNAL_URL: text().refine(value => {
+        if (!staging || source.UPSTASH_REDIS_REST_URL?.trim() || source.UPSTASH_REDIS_REST_TOKEN?.trim()) return false;
+        try {
+          const url = new URL(value);
+          return url.protocol === 'redis:' && /^red-[a-z0-9-]+$/.test(url.hostname) &&
+            url.port === '6379' && Boolean(url.password) && !url.search && !url.hash &&
+            (url.pathname === '' || url.pathname === '/');
+        } catch {
+          return false;
+        }
+      }, 'requires the authenticated internal Redis URL on ibf-staging only, without Upstash credentials'),
+    });
+    return fromSchema('rateLimit', schema, data => data)(source);
+  }
+  const local = source.NODE_ENV === 'development' && source.RENDER !== 'true';
+  return fromSchema('rateLimit', rateLimitSchema(local || isEnvValidationSkipped(source)), (data): RateLimitEnv => data)(source);
 }
 
 const rateLimitEnv: EnvGroup<RateLimitEnv> = defineGroup('rateLimit', parseRateLimitEnv);

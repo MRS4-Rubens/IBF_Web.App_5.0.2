@@ -1,4 +1,6 @@
-import { Redis } from '@upstash/redis';
+import { Redis, type Requester } from '@upstash/redis';
+import { rewriteCommand } from './redis-script-compat';
+import { Redis as NativeRedis } from 'ioredis';
 import { Ratelimit } from '@upstash/ratelimit';
 import { getRateLimitEnv } from '@/lib/env';
 import {
@@ -14,11 +16,37 @@ export { getClientIp } from './client-ip';
 
 let redisInstance: Redis | undefined;
 
-/** Lazily constructed shared Redis client. Throws EnvConfigError if Upstash variables are invalid. */
+/** Keep the SDK's command serialization and sliding-window Lua scripts on both transports. */
+export function stagingRedis(url: string): Redis {
+  const shaMap = new Map<string, string>();
+  const native = new NativeRedis(url, {
+    lazyConnect: true,
+    connectTimeout: 1500,
+    commandTimeout: 1800,
+    maxRetriesPerRequest: 0,
+    autoResendUnfulfilledCommands: false,
+  });
+  return new Redis({
+    async request<T>({ body, path }: Parameters<Requester['request']>[0]) {
+      const normalized = rewriteCommand(body, shaMap);
+      if (path?.length || !Array.isArray(normalized) || !normalized.length ||
+          !normalized.every(arg => typeof arg === 'string' || typeof arg === 'number')) {
+        throw new Error('Unsupported Redis command format');
+      }
+      const [command, ...args] = normalized;
+      if (typeof command !== 'string') throw new Error('Invalid Redis command');
+      return { result: await native.call(command, ...args) as T };
+    },
+  });
+}
+
+/** Lazily construct one shared client per server process. */
 export function getRedis(): Redis {
   if (redisInstance === undefined) {
     const env = getRateLimitEnv();
-    redisInstance = new Redis({ url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN });
+    redisInstance = 'STAGING_REDIS_INTERNAL_URL' in env
+      ? stagingRedis(env.STAGING_REDIS_INTERNAL_URL)
+      : new Redis({ url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN });
   }
   return redisInstance;
 }
