@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rewriteBody, rewriteCommand, sha1, stripUpstashOnlyFlags } from '../../scripts/ci/upstash-local-proxy-core';
+import { rewriteCommand, sha1, stripUpstashOnlyFlags } from '@/lib/rate-limit/redis-script-compat';
+import { rewriteBody } from '../../scripts/ci/upstash-local-proxy-core';
 
 // CI-only proxy: lets @upstash/ratelimit's scripts run on normal Redis by removing the Upstash-only
 // `allow-key-locking` shebang flag. The script body must never change.

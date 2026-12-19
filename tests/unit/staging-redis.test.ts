@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { Ratelimit } from '@upstash/ratelimit';
 import { checkFeatureEnv, type EnvSource } from '@/lib/env';
@@ -30,6 +31,20 @@ describe('Staging Redis', () => {
     expect(issues({ ...local, UPSTASH_REDIS_REST_URL: 'http://example.com' })).toHaveLength(1);
   });
 
+  it('cleans Upstash flags and maps cached script hashes per native client', async () => {
+    const redis = stagingRedis(url);
+    const script = 'return KEYS[1]';
+    const flagged = '#!lua flags=allow-key-locking\n' + script;
+    const digest = (source: string) => createHash('sha1').update(source).digest('hex');
+    call.mockResolvedValue('key');
+    await redis.eval(flagged, ['key'], []);
+    expect(call).toHaveBeenLastCalledWith('eval', script, 1, 'key');
+    await redis.evalsha(digest(flagged), ['key'], []);
+    expect(call).toHaveBeenLastCalledWith('evalsha', digest(script), 1, 'key');
+    await stagingRedis(url).evalsha(digest(flagged), ['key'], []);
+    expect(call).toHaveBeenLastCalledWith('evalsha', digest(flagged), 1, 'key');
+  });
+
   it('forwards health, replay protection, and real sliding window commands', async () => {
     const redis = stagingRedis(url);
     call.mockResolvedValueOnce('PONG').mockResolvedValueOnce('OK').mockResolvedValueOnce(null);
@@ -41,6 +56,7 @@ describe('Staging Redis', () => {
     call.mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([-1, 1]);
     expect((await limiter.limit('test')).success).toBe(true);
     expect(call.mock.calls[3].slice(0, 3)).toEqual(['eval', expect.stringContaining('KEYS'), 2]);
+    expect(call.mock.calls[3][1]).not.toContain('allow-key-locking');
     expect((await limiter.limit('test')).success).toBe(false);
     call.mockRejectedValueOnce(new Error('offline'));
     await expect(redis.ping()).rejects.toThrow('offline');

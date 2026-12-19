@@ -1,4 +1,5 @@
 import { Redis, type Requester } from '@upstash/redis';
+import { rewriteCommand } from './redis-script-compat';
 import { Redis as NativeRedis } from 'ioredis';
 import { Ratelimit } from '@upstash/ratelimit';
 import { getRateLimitEnv } from '@/lib/env';
@@ -17,6 +18,7 @@ let redisInstance: Redis | undefined;
 
 /** Keep the SDK's command serialization and sliding-window Lua scripts on both transports. */
 export function stagingRedis(url: string): Redis {
+  const shaMap = new Map<string, string>();
   const native = new NativeRedis(url, {
     lazyConnect: true,
     connectTimeout: 1500,
@@ -26,11 +28,12 @@ export function stagingRedis(url: string): Redis {
   });
   return new Redis({
     async request<T>({ body, path }: Parameters<Requester['request']>[0]) {
-      if (path?.length || !Array.isArray(body) || !body.length ||
-          !body.every(arg => typeof arg === 'string' || typeof arg === 'number')) {
+      const normalized = rewriteCommand(body, shaMap);
+      if (path?.length || !Array.isArray(normalized) || !normalized.length ||
+          !normalized.every(arg => typeof arg === 'string' || typeof arg === 'number')) {
         throw new Error('Unsupported Redis command format');
       }
-      const [command, ...args] = body;
+      const [command, ...args] = normalized;
       if (typeof command !== 'string') throw new Error('Invalid Redis command');
       return { result: await native.call(command, ...args) as T };
     },
