@@ -38,13 +38,13 @@ describe('database credentials by purpose', () => {
       expect(() => migrationUrl({ DATABASE_URL: app, DATABASE_URL_UNPOOLED: url })).toThrow();
     });
 
-  it('keeps only the approved shared workflow target working until cutover', () => {
+  it('rejects owner credentials even on the former shared runner', () => {
     const legacy = {
       GITHUB_ACTIONS: 'true', E2E_TARGET: 'staging', E2E_CONFIRM_STAGING: 'yes-this-is-not-production',
       E2E_DB_HOST_ALLOWLIST: [host, pool].join(','), E2E_FORBIDDEN_DB_HOSTS: 'ep-other.aws.neon.tech',
       E2E_DATABASE_URL: owner, DATABASE_URL: owner, DATABASE_URL_UNPOOLED: owner.replace(pool, host),
     };
-    expect(migrationUrl(legacy)).toBe(legacy.DATABASE_URL_UNPOOLED);
+    expect(() => migrationUrl(legacy)).toThrow();
     for (const overrides of [{ RENDER: 'true' }, { E2E_TARGET: 'isolated' }, { E2E_DB_HOST_ALLOWLIST: '' },
       { GITHUB_ACTIONS: '' }, { E2E_FORBIDDEN_DB_HOSTS: pool }]) {
       expect(() => migrationUrl({ ...legacy, ...overrides })).toThrow();

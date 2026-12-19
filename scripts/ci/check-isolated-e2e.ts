@@ -1,3 +1,4 @@
+import { migrationUrl } from '../../lib/db/role-url';
 import { assertIsolatedE2eTarget, E2eSafetyError, loadE2eEnv } from '../../e2e/support/env';
 import { signupFormSchema } from '../../lib/validations/auth';
 
@@ -8,6 +9,10 @@ assertIsolatedE2eTarget(
   process.env.NEON_AUTH_BASE_URL,
   process.env.E2E_SHARED_DB_HOSTS,
 );
+migrationUrl({ ...process.env, DATABASE_URL_UNPOOLED: env.E2E_STAGING_DATABASE_URL_UNPOOLED });
+if (env.E2E_ADMIN_EMAIL !== 'e2e-admin@example.test' || env.E2E_BASE_URL !== 'http://localhost:3000') {
+  throw new E2eSafetyError('Expected the synthetic administrator and the runner-local app.');
+}
 const adminSignup = signupFormSchema.safeParse({
   ownerName: 'Platform Super Admin',
   email: env.E2E_ADMIN_EMAIL,

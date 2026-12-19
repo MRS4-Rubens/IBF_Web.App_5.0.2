@@ -1,3 +1,5 @@
+import { Client } from 'pg';
+import { matchesDatabaseRole } from '../../lib/db/role-url';
 import { Pool } from '@neondatabase/serverless';
 import { z } from 'zod';
 import { assertSafeTarget, loadE2eEnv, E2eSafetyError, type E2eEnv } from './env';
@@ -60,97 +62,39 @@ export async function queryRows<T>(
   }
 }
 
-interface UserColumnInfo {
-  readonly tableSchema: string;
-  readonly tableName: string;
-  readonly emailCol: string;
-  readonly verifiedCol: string;
-}
-
-/**
- * Introspects the database to locate the auth user table and email verification column
- * (supporting neon_auth schema variants or public schema fallback).
- */
-async function introspectAuthUserTable(client: {
-  query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
-}): Promise<UserColumnInfo> {
-  const query = `
-    SELECT table_schema, table_name, column_name
-    FROM information_schema.columns
-    WHERE table_schema IN ('neon_auth', 'public')
-      AND (table_name = 'user' OR table_name = 'users')
-      AND column_name IN ('email', 'email_verified', 'emailVerified')
-    ORDER BY CASE WHEN table_schema = 'neon_auth' THEN 1 ELSE 2 END;
-  `;
-
-  const { rows } = await client.query(query);
-  const byTable = new Map<string, { schema: string; table: string; cols: Set<string> }>();
-
-  for (const r of rows) {
-    const s = String(r.table_schema);
-    const t = String(r.table_name);
-    const c = String(r.column_name);
-    const key = `${s}.${t}`;
-    if (!byTable.has(key)) {
-      byTable.set(key, { schema: s, table: t, cols: new Set() });
-    }
-    byTable.get(key)!.cols.add(c);
-  }
-
-  for (const item of byTable.values()) {
-    if (!item.cols.has('email')) continue;
-    const verifiedCol = item.cols.has('email_verified')
-      ? 'email_verified'
-      : item.cols.has('emailVerified')
-        ? 'emailVerified'
-        : null;
-
-    if (verifiedCol) {
-      return {
-        tableSchema: item.schema,
-        tableName: item.table,
-        emailCol: 'email',
-        verifiedCol,
-      };
-    }
-  }
-
-  throw new E2eSafetyError(
-    'Unable to discover auth user table with email and email_verified columns in neon_auth or public schemas.',
-  );
-}
-
-/**
- * The ONE guarded write: marks the run user's email verified in the staging database.
- * Used only when E2E_VERIFY_MODE=db.
- */
-export async function markEmailVerified(email: string, env: E2eEnv = loadE2eEnv()): Promise<void> {
+/** Only the test process receives this password. Never reuse the app pool for verification. */
+export function verifierHost(email: string, env: E2eEnv): string {
   assertSafeTarget(env);
-
-  const pool = getPool(env);
-  const client = await pool.connect();
-  try {
-    const tableInfo = await introspectAuthUserTable(client);
-
-    // Escape identifiers safely
-    const targetTable = `"${tableInfo.tableSchema}"."${tableInfo.tableName}"`;
-    const targetVerifiedCol = `"${tableInfo.verifiedCol}"`;
-    const targetEmailCol = `"${tableInfo.emailCol}"`;
-
-    const updateSql = `
-      UPDATE ${targetTable}
-      SET ${targetVerifiedCol} = true
-      WHERE LOWER(${targetEmailCol}) = LOWER($1);
-    `;
-
-    const result = await client.query(updateSql, [email]);
-    if (result.rowCount !== 1) {
-      throw new Error(
-        `markEmailVerified failed: expected exactly 1 row updated for email, but updated ${result.rowCount} rows.`,
-      );
-    }
-  } finally {
-    client.release();
+  if (email !== 'e2e-admin@example.test' &&
+      !/^e2e[+](local|[0-9]+)-[a-z0-9]+-[0-9a-f]{6}(-staff|-ca)?@example[.]test$/.test(email)) {
+    throw new E2eSafetyError('Only synthetic E2E identities may be confirmed.');
   }
+  if (!matchesDatabaseRole(env.E2E_DATABASE_URL, 'app', { E2E_TARGET: 'isolated' })) {
+    throw new E2eSafetyError('Expected a pooled application role for isolated E2E.');
+  }
+  const host = new URL(env.E2E_DATABASE_URL).hostname.replace(/-pooler[.]/, '.');
+  const hosts = (csv: string) => csv.toLowerCase().split(',').map(h => h.trim());
+  if (!hosts(env.E2E_DB_HOST_ALLOWLIST).includes(host) || hosts(env.E2E_FORBIDDEN_DB_HOSTS).includes(host)) {
+    throw new E2eSafetyError('Refusing an unapproved verification endpoint.');
+  }
+  return host;
 }
 
+export async function markEmailVerified(email: string, env: E2eEnv = loadE2eEnv()): Promise<void> {
+  const host = verifierHost(email, env);
+  const password = process.env.E2E_VERIFIER_PASSWORD;
+  if (!password || process.env.E2E_TARGET !== 'isolated') {
+    throw new E2eSafetyError('Isolated E2E verifier credentials required.');
+  }
+  const client = new Client({
+    host, port: 5432, database: 'neondb', user: 'bizfolio_e2e_verifier', password,
+    ssl: { rejectUnauthorized: true }, enableChannelBinding: true, connectionTimeoutMillis: 15000,
+  });
+  try {
+    await client.connect();
+    const result = await client.query('SELECT ibf_e2e.confirm_signup($1) AS verified', [email]);
+    if (result.rows[0]?.verified !== true) throw new Error('Synthetic signup confirmation failed.');
+  } finally {
+    await client.end();
+  }
+}

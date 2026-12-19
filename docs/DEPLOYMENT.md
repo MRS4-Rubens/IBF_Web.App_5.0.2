@@ -84,7 +84,7 @@ Before activation, use an approved test inbox to verify signup, resend and succe
 2. Use the pooled `bizfolio_app` URL as `DATABASE_URL` and the matching direct `bizfolio_migration` URL as `DATABASE_URL_UNPOOLED` for migrations. Use the Neon TLS options. Drizzle rejects a missing direct URL or mismatched pair. Keep owner, migration and backup credentials out of the deployed app.
 3. After migrations succeed on a fresh database, run [the scoped grants](../scripts/ops/database-role-grants.sql) in the Neon SQL Editor as `bizfolio_migration` on that exact database. Then verify the application connection and seed tax rates. Review grants when adding tables. There are no default grants on future tables.
 4. The grants cover the 18 application tables. When `bizfolio_backup` exists, they also give it read access to the application tables and Drizzle ledger. The existing full database backup still needs a separate dump and restore check covering provider-managed schemas. Do not assume these grants include Neon Auth.
-5. Only the legacy shared GitHub E2E runner can temporarily use the allowlisted owner connection. Retire that exception at B.4. Before switching isolated E2E, arrange test-only email verification separately. The normal app role must not receive access to modify Neon Auth records.
+5. Owner connections are rejected in CI. Use the [isolated E2E verifier](e2e-staging-setup.md#3-safety-guards) for synthetic signup confirmation.
 
 ## Database migrations (production)
 Use GitHub → Actions → **Production DB migration (manual)** to apply migrations from `main`.

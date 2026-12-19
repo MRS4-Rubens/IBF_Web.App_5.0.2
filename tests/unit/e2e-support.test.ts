@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { verifierHost } from '@/e2e/support/db';
 import {
   gstinChecksumChar,
   isValidGstin,
@@ -178,6 +179,29 @@ describe('e2e support helpers', () => {
       E2E_UPDATE_A11Y_BASELINE: false,
       E2E_EXPECT_ARCHIVAL: false,
     };
+
+    it('limits the signup helper to synthetic accounts and an approved direct endpoint', () => {
+      const direct = 'ep-fixture.aws.neon.tech';
+      const isolated = {
+        ...validConfig,
+        E2E_BASE_URL: 'http://localhost:3000',
+        E2E_DATABASE_URL: 'postgresql://bizfolio_app:test@ep-fixture-pooler.aws.neon.tech/neondb?sslmode=require',
+        E2E_DB_HOST_ALLOWLIST: 'ep-fixture-pooler.aws.neon.tech,' + direct,
+      };
+      const admin = 'e2e-admin@example.test';
+      for (const address of [admin, generateTestIdentity().email, 'e2e+123-abc-abcdef-ca@example.test',
+        'e2e+local-abc-abcdef-staff@example.test']) {
+        expect(verifierHost(address, isolated)).toBe(direct);
+      }
+      for (const address of ['someone@example.test', admin + '.invalid', 'e2e-admin@example.com']) {
+        expect(() => verifierHost(address, isolated)).toThrow(E2eSafetyError);
+      }
+      for (const overrides of [{ E2E_FORBIDDEN_DB_HOSTS: direct },
+        { E2E_DB_HOST_ALLOWLIST: 'ep-fixture-pooler.aws.neon.tech' },
+        { E2E_DATABASE_URL: isolated.E2E_DATABASE_URL.replace('bizfolio_app', 'neondb_owner') }]) {
+        expect(() => verifierHost(admin, { ...isolated, ...overrides })).toThrow(E2eSafetyError);
+      }
+    });
 
     it('passes for a valid staging configuration', () => {
       expect(() => assertSafeTarget(validConfig)).not.toThrow();
