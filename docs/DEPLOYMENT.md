@@ -1,22 +1,32 @@
 # Delivery pipeline and deployments
 
-> **Launch setup (LAUNCH-L6, 2026-11-19).** The live app runs on **Render** (one Free web service, Singapore, `next start`).
-> Scheduled jobs are called by **cron-job.org**, uptime is watched by **UptimeRobot**, and the production database is
-> backed up nightly by GitHub Actions. Accounts, settings and the test → production switch are in
-> [`docs/LAUNCH_CHECKLIST.md`](LAUNCH_CHECKLIST.md) (sections 3–8). Pull request browser tests run on GitHub Actions.
+## Environment rollout
+
+Production auto-deploy stays **off** during this rollout. A merge updates GitHub only. The [original pilot checklist](LAUNCH_CHECKLIST.md) records historical settings. Use the [environment table](../README.md#environment-variables) for current requirements.
+
+Prepare credentials first, then configure and verify one environment at a time. These are intended targets. Verify the actual project, branch and bucket before changing anything.
+
+| Environment | Neon project and private document bucket (same name) | App location |
+| --- | --- | --- |
+| Development | `ibf-development` | Local development server |
+| E2E | `ibf-e2e` | Disposable runner, pending isolated workflow verification |
+| Staging | `ibf-staging` | Separate Render service for manual tests |
+| Production | `ibf-production` | Existing Production service at approved cutover only |
+
+For each target, retain the prior configuration for rollback. Follow [database role setup](#database-roles), match Auth to the database, and verify sign-in, storage and Redis isolation. Set payment details through Super Admin in that database. Use synthetic data outside Production. Stop on failure before switching another environment. Never share owner credentials with the running app.
 
 ## Everyday flow
 1. Work happens on a branch (never directly on `main`).
 2. Open a pull request. GitHub runs **five required checks**: Quality gates (typecheck, lint ratchet, migration-history check, tests, production build), Dependency audit, Real-Postgres integration tests, E2E staging configuration, and Playwright E2E Suite (the PR built and started on the runner against a test database).
 3. Merge only when **all checks are green on the latest commit**. After every new push, wait for all of them again.
-4. Render deploys `main` automatically after the merge (build `pnpm install --frozen-lockfile && pnpm build`, start `node_modules/.bin/next start`: Next runs directly, without an extra pnpm process, to save memory on the 512 MB instance; checklist 3.10).
+4. Only after separate deployment approval, manually deploy the reviewed commit from `main` (build `pnpm install --frozen-lockfile && pnpm build`, start `node_modules/.bin/next start`: Next runs directly, without an extra pnpm process, to save memory on the 512 MB instance).
 
 ## Hosting (Render) and scheduled jobs
 - **Render Free web service**, region Singapore: 512 MB RAM, 0.1 CPU, sleeps after 15 minutes without traffic (the first request then takes up to about a minute), 5 GB outbound bandwidth per month. Upgrade path: Starter ($7/month) when the first shop pays or pages feel slow (checklist section 10).
-- **Environment variables** live in the Render service settings (checklist section 4.1). Never set `SKIP_ENV_VALIDATION` there: on Render it is ignored anyway (`RENDER=true`), and the server refuses to start if a required variable is missing.
-- **Release tag for Sentry**: taken from `RENDER_GIT_COMMIT`; the environment name from `NEXT_PUBLIC_SENTRY_ENVIRONMENT` (`test` while testing, `production` after the switch).
+- **Environment variables** live in the Render service settings. Never set `SKIP_ENV_VALIDATION` there: on Render it is ignored anyway (`RENDER=true`), and the server refuses to start if a required variable is missing.
+- **Release tag for Sentry**: taken from `RENDER_GIT_COMMIT`; the environment name from `NEXT_PUBLIC_SENTRY_ENVIRONMENT` (`staging` on Staging, `production` on Production).
 - **Search indexing**: crawling and indexing are disabled by default. To publish the marketing sitemap and allow indexing of public pages, set `SEO_INDEXING_ENABLED=true` on the intended Render production service and rebuild. Leave it unset on test and pilot services.
-- **E-mail**: Brevo's HTTPS API (Render Free blocks SMTP ports). Customer e-mails are switched off for the pilot (`lib/config/features.ts`).
+- **E-mail**: Brevo's HTTPS API (Render Free blocks SMTP ports). Leave Staging credentials unset until sandbox and approved-recipient controls are verified. Neon Auth handles authentication mail separately. Customer e-mails are switched off for the pilot (`lib/config/features.ts`).
 - **Scheduled jobs** (`lib/cron/schedules.ts`), called by cron-job.org with the header `Authorization: Bearer <CRON_SECRET>`:
   - `GET /api/cron/retry-invoice-archival`, daily **20:00 UTC** (01:30 IST);
   - `GET /api/cron/daily-notifications`, daily **03:30 UTC** (09:00 IST).
@@ -83,16 +93,16 @@ Use GitHub → Actions → **Production DB migration (manual)** to apply migrati
 - `pnpm db:check` and `tests/unit/migrations.test.ts` fail CI if the history is inconsistent.
 
 ## Required GitHub settings (done in the GitHub website)
-- Branch ruleset on `main`: require a pull request and require the **Quality gates** check.
-- Secret scanning, push protection and fork-PR approval: checklist section 3.3.
-- Secrets and variables (migration, backup, cron fallback, E2E): the full list is in checklist section 4.2.
+- Branch ruleset on `main`: require a pull request and require all five checks listed in Everyday flow.
+- Review secret scanning, push protection and fork-PR approval in repository settings.
+- Secrets and variables (migration, backup, cron fallback, E2E): check the corresponding [workflow files](../.github/workflows) for current names and scope.
 
 ## Environment variables
 
 The authoritative reference for every configuration variable is the table in [`README.md`](../README.md#environment-variables), which documents all variables in `.env.example`, their group, production requirement, and missing-variable behavior.
 
 Key deployment requirements:
-- **Production variables**: set in the Render service (checklist section 4.1, "During testing" vs "After switch"). `NEXT_PUBLIC_APP_URL` is the Render address (`https://<name>.onrender.com`) and `NEXT_PUBLIC_SUPPORT_EMAIL` is required.
+- **Production variables**: use only Production values in the Production Render service. `NEXT_PUBLIC_APP_URL` is the Render address (`https://<name>.onrender.com`) and `NEXT_PUBLIC_SUPPORT_EMAIL` is required.
 - **Nightly backup**: GitHub Actions environment secret `PRODUCTION_BACKUP_DATABASE_URL_UNPOOLED` in `production-backups` holds the direct URL for the read-only `bizfolio_backup` role on production `neondb`.
 - **Manual production migration**: GitHub environment secret `PRODUCTION_MIGRATION_DATABASE_URL` in `production-migrations` holds the separate direct URL for the migration role.
 - **Browser tests (E2E)**: run against the separate test Neon project, as described in [`docs/e2e-staging-setup.md`](e2e-staging-setup.md).
@@ -344,23 +354,23 @@ Follow this checklist when processing an account closure request:
 | Layer | What it covers | Kept for |
 |---|---|---|
 | **Neon history (Free plan)** | Restore the production database to any moment in the last **6 hours** (Neon console → Restore, or a branch from a past time) | 6 hours |
-| **Nightly encrypted dump** (`.github/workflows/backup-db.yml`) | Whole production database, **including users** (the `neon_auth` schema is in the same database), every night at 21:00 UTC (02:30 IST) | 7 daily + 4 weekly (Sunday) copies |
-| **Invoice PDFs** | Stored privately in IDrive e2 `bizfolio-prod-files`; **no Object Lock** on the pilot, so a deleted file cannot be recovered | Until deleted |
+| **Nightly encrypted dump** (`.github/workflows/backup-db.yml`) | Scheduled database dump. Verify managed `neon_auth` coverage in a restore drill. Runs when enabled at 21:00 UTC (02:30 IST) | 7 daily + 4 weekly (Sunday) copies |
+| **Invoice PDFs and logos** | Target private bucket `ibf-production` has versioning enabled. Check previous versions before recovery. Database dumps exclude object contents. | Versioning alone provides no independent backup |
 
-- The dump is `pg_dump` (Postgres 18, custom format, compressed), checked to contain the `invoices` table, encrypted with gpg AES-256 using the `PRODUCTION_BACKUP_ENCRYPTION_PASSPHRASE` secret, and uploaded to the private bucket `bizfolio-backups` (`daily/`, `weekly/`). The plain copy never leaves the runner.
+- The dump is `pg_dump` (Postgres 18, custom format, compressed), checked to contain the `invoices` table, encrypted with gpg AES-256 using the `PRODUCTION_BACKUP_ENCRYPTION_PASSPHRASE` secret, and uploaded to the bucket selected by `BACKUP_S3_BUCKET` (`daily/`, `weekly/`). The plain copy never leaves the runner.
 - Update the backup workflow's `PG_IMAGE` pin by inspecting the chosen [official PostgreSQL image](https://hub.docker.com/_/postgres) with `docker buildx imagetools inspect docker.io/library/postgres:<version>`. Verify the manifest includes `linux/amd64` and the client major is at least the Neon server major. Update the version and digest together, then verify a dump, encryption, decryption, and restore with dummy data before merging.
 - The backup job checks that the configured direct URL connects as `bizfolio_backup` to `neondb`. When changing the credential, verify the Neon project and branch as well as the role and database.
-- **Off until launch**: the workflow only runs when the GitHub variable `BACKUPS_ENABLED` is `true` (checklist 7.11). Once on, a missing secret fails the run instead of skipping silently.
-- **The passphrase is the only key.** It lives in the password manager (PRODUCTION folder) and as a GitHub secret. Without it no backup can be opened.
+- **Workflow gate**: the workflow only runs when the GitHub variable `BACKUPS_ENABLED` is `true`. Once on, a missing secret fails the run instead of skipping silently.
+- Keep both legacy and new passphrases in the recovery vault for as long as their archives exist. Each archive requires its original passphrase.
 - **Statutory retention (8 years, CGST Act s.36)** is a business obligation that this pilot setup does **not** guarantee on its own: keep the GSTR-1 exports and PDFs you file, and revisit Object Lock / longer retention when the plan grows (checklist section 10).
 
 ### Production backup access and cutover
 
-Create the `production-backups` environment under GitHub Settings → Environments. Under **Selected branches and tags**, add one **Branch** rule for `main`. Leave required reviewers unset so the nightly run can start automatically. Keep control of changes to the backup workflow on `main` with trusted operators. The workflow checks the owner's GitHub account for manual runs and the user requesting a retry. A change of owner or owner login requires updating the workflow guard.
+Verify or create the `production-backups` environment under GitHub Settings → Environments. Under **Selected branches and tags**, add one **Branch** rule for `main`. Leave required reviewers unset so the nightly run can start automatically. Keep control of changes to the backup workflow on `main` with trusted operators. The workflow checks the owner's GitHub account for manual runs and the user requesting a retry. A change of owner or owner login requires updating the workflow guard.
 
-Save the six `PRODUCTION_BACKUP_*` environment secrets listed in the [launch checklist](LAUNCH_CHECKLIST.md#42-github-secrets-and-variables) using the existing production values from the password manager. Preserve the encryption passphrase so older archives can still be opened. Keep `BACKUPS_ENABLED` and the optional `BACKUP_S3_BUCKET` as repository variables. Keep the existing test CI settings for future isolated PR checks.
+At approved cutover, set the six environment secrets referenced by [backup-db.yml](../.github/workflows/backup-db.yml): `PRODUCTION_BACKUP_DATABASE_URL_UNPOOLED`, `PRODUCTION_BACKUP_ENCRYPTION_PASSPHRASE`, `PRODUCTION_BACKUP_S3_ACCESS_KEY_ID`, `PRODUCTION_BACKUP_S3_SECRET_ACCESS_KEY`, `PRODUCTION_BACKUP_S3_REGION` and `PRODUCTION_BACKUP_S3_ENDPOINT`.
 
-Before merging the cutover, verify the environment permits only the `main` branch, all six new names exist at environment scope and none exist at repository scope. Merge the reviewed workflow and verify the next successful **scheduled** encrypted upload from `main`. Once that path is working, remove the six obsolete `BACKUP_*` repository secrets used by the previous backup workflow. Leave the repository variables and existing backup files in place. The old secret copies keep the broader access path open until removed. Finish by verifying their absence and recording the successful run and final permissions. If the scheduled check fails, diagnose it before removing the old configuration and coordinate rollback if needed.
+Set the repository variable `BACKUP_S3_BUCKET=ibf-production-backups` explicitly. The workflow fallback `bizfolio-backups` is legacy. Check the branch restriction, read-only database grants, matching bucket key and repository gate before activation. Verify a scheduled encrypted upload and an isolated restore, including managed Auth coverage. Retain historical backups and credentials until separately approved retirement.
 
 ### Practice drill with dummy data
 
@@ -387,7 +397,7 @@ Use a private, disposable Neon test project with two branches. The source should
 4. Record the comparison result. Delete the three dummy archive files and their temporary directory, then remove the two disposable branches when they are no longer needed.
 
 ### Restore (drill every 3 months, never over production)
-1. Download the newest file: `aws s3 cp --endpoint-url <BACKUP_S3_ENDPOINT> s3://bizfolio-backups/daily/<file>.dump.gpg .`
+1. Select a known-good archive and its matching credentials from the correct backup generation: `aws s3 cp --endpoint-url <BACKUP_S3_ENDPOINT> s3://<verified-source-bucket>/daily/<file>.dump.gpg .`
 2. Decrypt in a terminal: `gpg --pinentry-mode loopback --decrypt --output db.dump <file>.dump.gpg`. It asks for the passphrase (do **not** add `--batch`: batch mode never asks, so decryption would fail).
 3. In the **test** Neon project, create a new branch and an **empty** database in it (e.g. `restore_check`), then restore into that database and stop at the first error: `pg_restore --exit-on-error --no-owner --no-acl --dbname "<restore_check direct URL>" db.dump` (Postgres 18 client). Check the exit status is **0** (`echo $?`). Without `--exit-on-error`, `pg_restore` skips failed objects (for example a missing constraint or guard trigger) and still finishes, so the data checks below could pass on an incomplete copy. If it fails, drop and re-create the empty database and try again; never continue on a partial restore.
 4. Check with SQL, running the same queries on the **restored** database and on a **frozen reference** of the source.

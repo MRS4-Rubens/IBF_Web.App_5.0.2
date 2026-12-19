@@ -212,7 +212,7 @@ Invoice BizFolio runs two scheduled jobs (schedules in `lib/cron/schedules.ts`).
 
 Production runs on **Render** (one Free web service, Singapore, `next start`), with uptime checks from UptimeRobot
 (`/ping`, `/health-db`), a nightly encrypted database backup (`.github/workflows/backup-db.yml`) and the CI checks on
-GitHub. Set-up, environment variables and the test → production switch: [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+GitHub. Production auto-deploy stays off during rollout. Follow the [environment rollout](docs/DEPLOYMENT.md#environment-rollout) before any manual deployment.
 Operational procedures in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md):
 - [Build Configuration Decisions](docs/DEPLOYMENT.md#build-configuration-decisions-opt-003): TypeScript target ES2022, Node 24 pinning, native image rendering, and standalone build decisions.
 - [Monitoring & Alerting](docs/DEPLOYMENT.md#monitoring--alerting-opt-001): UptimeRobot checks, request ID correlation, and Sentry production alert rules.
