@@ -26,20 +26,6 @@ export function matchesDatabaseRole(value: string, purpose: Purpose, env: Source
         !/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/i.test(url.hostname) ||
         !['require', 'verify-full', 'verify-ca'].includes(url.searchParams.get('sslmode') ?? '')) return false;
 
-    // Remove at the shared runner cutover. Never applies to Render or isolated E2E.
-    const allowed = (env.E2E_DB_HOST_ALLOWLIST ?? '').toLowerCase().split(',').map(host => host.trim());
-    const forbidden = (env.E2E_FORBIDDEN_DB_HOSTS ?? '').toLowerCase().split(',')
-      .map(host => host.trim().replace(/^([^.]+)-pooler(?=\.)/, '$1')).filter(Boolean);
-    const sharedRunner = env.GITHUB_ACTIONS === 'true' && env.E2E_TARGET === 'staging' &&
-      env.E2E_CONFIRM_STAGING === 'yes-this-is-not-production' && env.RENDER !== 'true' &&
-      env.DATABASE_URL === env.E2E_DATABASE_URL && !!env.E2E_DATABASE_URL &&
-      allowed.includes(url.hostname.toLowerCase()) && forbidden.length > 0 && !forbidden.includes(endpoint(url)) &&
-      purpose !== 'backup';
-    if (sharedRunner && user === 'neondb_owner' && env.E2E_DATABASE_URL &&
-        new URL(env.E2E_DATABASE_URL).username === user) {
-      return purpose === 'app' ? value === env.E2E_DATABASE_URL :
-        endpoint(new URL(env.E2E_DATABASE_URL)) === url.hostname.toLowerCase();
-    }
     return user === roles[purpose] && (endpoint(url) !== url.hostname.toLowerCase()) === (purpose === 'app');
   } catch {
     return false;

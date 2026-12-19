@@ -2,7 +2,7 @@ name: E2E (runner app)
 
 # LAUNCH-L5 (docs/LAUNCH_CHECKLIST.md 2.8): builds the pull request and runs it with `next start` ON THE RUNNER
 # (http://localhost:3000), then runs the Playwright suite against it.
-# E-mail confirmation uses E2E_VERIFY_MODE=db (the test database is marked verified directly).
+# E-mail confirmation uses E2E_VERIFY_MODE=db (restricted synthetic signup helper).
 #
 # The app and the tests use ONLY test services: the test Neon database + its Neon Auth, plus a local Redis look-alike
 # (rate limits). Cloudflare (PDF) and Brevo get obviously fake keys, so no real PDF or e-mail is ever sent.
@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  # One run at a time per database. Isolated runs use a separate queue from shared staging.
-  group: ${{ startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && 'e2e-isolated' || 'e2e-staging' }}
+  # Serialize runs against the dedicated ibf-e2e database.
+  group: e2e-isolated
   cancel-in-progress: false
 
 jobs:
@@ -31,19 +31,17 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.repository == github.event.pull_request.head.repo.full_name
     outputs:
       configured: ${{ steps.check.outputs.configured }}
-      isolated: ${{ steps.check.outputs.isolated }}
     env:
-      E2E_ISOLATED: ${{ startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') }}
       E2E_CONFIRM_STAGING: ${{ secrets.E2E_CONFIRM_STAGING }}
-      # Both branches of each selector are explicit, so missing isolated credentials cannot use shared ones.
-      E2E_DATABASE_URL: ${{ (startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ISOLATED_DATABASE_URL) || (!startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_STAGING_DATABASE_URL) || '' }}
-      E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ (startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ISOLATED_DATABASE_URL_UNPOOLED) || (!startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_STAGING_DATABASE_URL_UNPOOLED) || '' }}
-      E2E_NEON_AUTH_BASE_URL: ${{ (startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ISOLATED_NEON_AUTH_BASE_URL) || (!startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_NEON_AUTH_BASE_URL) || '' }}
-      E2E_DB_HOST_ALLOWLIST: ${{ (startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && vars.E2E_ISOLATED_DB_HOST_ALLOWLIST) || (!startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && vars.E2E_DB_HOST_ALLOWLIST) || '' }}
+      E2E_DATABASE_URL: ${{ secrets.IBF_E2E_DATABASE_URL }}
+      E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.IBF_E2E_DATABASE_URL_UNPOOLED }}
+      E2E_NEON_AUTH_BASE_URL: ${{ secrets.IBF_E2E_NEON_AUTH_BASE_URL }}
+      E2E_DB_HOST_ALLOWLIST: ${{ vars.IBF_E2E_DB_HOST_ALLOWLIST }}
       E2E_FORBIDDEN_DB_HOSTS: ${{ vars.E2E_FORBIDDEN_DB_HOSTS }}
       E2E_FORBIDDEN_HOSTS: ${{ vars.E2E_FORBIDDEN_HOSTS }}
-      E2E_ADMIN_EMAIL: ${{ (startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ISOLATED_ADMIN_EMAIL) || (!startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ADMIN_EMAIL) || '' }}
-      E2E_ADMIN_PASSWORD: ${{ (startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ISOLATED_ADMIN_PASSWORD) || (!startsWith(github.head_ref || github.ref_name, 'codex/isolated-e2e-') && secrets.E2E_ADMIN_PASSWORD) || '' }}
+      E2E_ADMIN_EMAIL: ${{ secrets.IBF_E2E_ADMIN_EMAIL }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.IBF_E2E_ADMIN_PASSWORD }}
+      HAS_VERIFIER: ${{ secrets.IBF_E2E_VERIFIER_PASSWORD != '' }}
     steps:
       - name: Check staging configuration
         id: check
@@ -53,15 +51,15 @@ jobs:
                       E2E_DB_HOST_ALLOWLIST E2E_FORBIDDEN_DB_HOSTS E2E_FORBIDDEN_HOSTS E2E_ADMIN_EMAIL E2E_ADMIN_PASSWORD; do
             if [ -z "${!NAME:-}" ]; then MISSING="$MISSING $NAME"; fi
           done
+          if [ "$HAS_VERIFIER" != true ]; then MISSING="$MISSING IBF_E2E_VERIFIER_PASSWORD"; fi
           if [ -n "$MISSING" ]; then
             # CI-01: fail loudly. This job only runs for same-repo PRs and manual runs (forks never get here), where
             # the secrets must exist. A skipped "Playwright E2E Suite" would count as passed for a required check.
-            echo "::error::E2E is not configured (missing:$MISSING). See docs/LAUNCH_CHECKLIST.md section 4.2."
+            echo "::error::E2E is not configured (missing:$MISSING). See docs/e2e-staging-setup.md."
             echo "configured=false" >> "$GITHUB_OUTPUT"
             exit 1
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "isolated=$E2E_ISOLATED" >> "$GITHUB_OUTPUT"
           fi
 
   e2e:
@@ -89,17 +87,15 @@ jobs:
       CI: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
       # ---- Test runner (Playwright) ----
-      E2E_TARGET: ${{ needs.config.outputs.isolated == 'true' && 'isolated' || 'staging' }}
+      E2E_TARGET: isolated
       E2E_BASE_URL: http://localhost:3000
       E2E_CONFIRM_STAGING: ${{ secrets.E2E_CONFIRM_STAGING }}
-      E2E_DATABASE_URL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL) || '' }}
-      E2E_STAGING_DATABASE_URL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL) || '' }}
-      E2E_DB_HOST_ALLOWLIST: ${{ (needs.config.outputs.isolated == 'true' && vars.E2E_ISOLATED_DB_HOST_ALLOWLIST) || (needs.config.outputs.isolated == 'false' && vars.E2E_DB_HOST_ALLOWLIST) || '' }}
+      E2E_DATABASE_URL: ${{ secrets.IBF_E2E_DATABASE_URL }}
+      E2E_DB_HOST_ALLOWLIST: ${{ vars.IBF_E2E_DB_HOST_ALLOWLIST }}
       E2E_FORBIDDEN_DB_HOSTS: ${{ vars.E2E_FORBIDDEN_DB_HOSTS }}
       E2E_FORBIDDEN_HOSTS: ${{ vars.E2E_FORBIDDEN_HOSTS }}
-      E2E_ADMIN_EMAIL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_ADMIN_EMAIL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_ADMIN_EMAIL) || '' }}
-      E2E_ADMIN_PASSWORD: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_ADMIN_PASSWORD) || (needs.config.outputs.isolated == 'false' && secrets.E2E_ADMIN_PASSWORD) || '' }}
-      E2E_EXPECT_VERIFICATION_REQUIRED: ${{ needs.config.outputs.isolated == 'true' && 'true' || vars.E2E_EXPECT_VERIFICATION_REQUIRED || 'true' }}
+      E2E_ADMIN_EMAIL: ${{ secrets.IBF_E2E_ADMIN_EMAIL }}
+      E2E_EXPECT_VERIFICATION_REQUIRED: 'true'
       E2E_VERIFY_MODE: db
       E2E_EXPECT_ARCHIVAL: 'false'
       # Redis starts empty every run, but one run signs up up to 4 users from this IP (limit 3/hour), so the specs
@@ -115,13 +111,13 @@ jobs:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       NEXT_PUBLIC_SUPPORT_EMAIL: support@e2e.example.invalid
       FEEDBACK_RECIPIENT_EMAIL: feedback@e2e.example.invalid
-      DATABASE_URL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL) || '' }}
-      NEON_AUTH_BASE_URL: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_NEON_AUTH_BASE_URL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_NEON_AUTH_BASE_URL) || '' }}
+      DATABASE_URL: ${{ secrets.IBF_E2E_DATABASE_URL }}
+      NEON_AUTH_BASE_URL: ${{ secrets.IBF_E2E_NEON_AUTH_BASE_URL }}
       # The local look-alike above. A plain http://localhost address is accepted only because validation is skipped
       # on this runner (lib/env.ts); it can never be used on Render. The token is a fixed local value, not a secret.
       UPSTASH_REDIS_REST_URL: http://localhost:8080
       UPSTASH_REDIS_REST_TOKEN: e2e-local-srh-token
-      PLATFORM_ADMIN_EMAILS: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_ADMIN_EMAIL) || (needs.config.outputs.isolated == 'false' && secrets.E2E_ADMIN_EMAIL) || '' }}
+      PLATFORM_ADMIN_EMAILS: ${{ secrets.IBF_E2E_ADMIN_EMAIL }}
       # Obviously fake: no real PDF, e-mail or file upload can happen from E2E.
       BREVO_API_KEY: e2e-placeholder-brevo-key
       EMAIL_FROM: billing@e2e.example.invalid
@@ -152,9 +148,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verify isolated test destination before any database or Auth operation
-        if: needs.config.outputs.isolated == 'true'
         env:
-          E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL_UNPOOLED) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL_UNPOOLED) || '' }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.IBF_E2E_ADMIN_PASSWORD }}
+          E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.IBF_E2E_DATABASE_URL_UNPOOLED }}
           E2E_SHARED_DB_HOSTS: ${{ vars.E2E_DB_HOST_ALLOWLIST }}
         run: pnpm exec tsx scripts/ci/check-isolated-e2e.ts
 
@@ -190,11 +186,11 @@ jobs:
 
       - name: Run staging migrations
         env:
-          E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ (needs.config.outputs.isolated == 'true' && secrets.E2E_ISOLATED_DATABASE_URL_UNPOOLED) || (needs.config.outputs.isolated == 'false' && secrets.E2E_STAGING_DATABASE_URL_UNPOOLED) || '' }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.IBF_E2E_ADMIN_PASSWORD }}
+          E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.IBF_E2E_DATABASE_URL_UNPOOLED }}
         run: pnpm e2e:migrate-staging
 
       - name: Seed tax rates on the disposable database
-        if: needs.config.outputs.isolated == 'true'
         run: pnpm exec tsx lib/db/seed.ts
 
       - name: Build the app
@@ -219,6 +215,9 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Playwright E2E suite
+        env:
+          E2E_VERIFIER_PASSWORD: ${{ secrets.IBF_E2E_VERIFIER_PASSWORD }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.IBF_E2E_ADMIN_PASSWORD }}
         run: pnpm e2e
 
       - name: Show the app log tail on failure

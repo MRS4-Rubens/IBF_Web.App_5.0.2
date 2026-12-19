@@ -238,7 +238,15 @@ describe('LAUNCH-L5 E2E workflow runs the app on the runner', () => {
     expect(wf).not.toMatch(/NEON_AUTH_COOKIE_SECRET:\s*\$\{\{\s*secrets\./);
   });
 
-  it('keeps the fork guard, read-only permissions and one-run-at-a-time on the shared test database', () => {
+  it('keeps verifier access out of the app and never selects legacy database secrets', () => {
+    expect(wf).not.toMatch(/secrets\.E2E_(STAGING|ISOLATED)_/);
+    expect(wf).toContain('E2E_TARGET: isolated');
+    expect(wf).toContain('vars.IBF_E2E_DB_HOST_ALLOWLIST');
+    expect(wf.match(/E2E_VERIFIER_PASSWORD: /g)).toHaveLength(1);
+    expect(wf).toMatch(/Run Playwright E2E suite\s+env:\s+E2E_VERIFIER_PASSWORD: /);
+  });
+
+  it('keeps the fork guard, read-only permissions and one-run-at-a-time on the isolated test database', () => {
     expect(wf).toContain('github.repository == github.event.pull_request.head.repo.full_name');
     expect(wf).toMatch(/permissions:\s*\n\s*contents: read\s*\n/);
     expect(wf).toContain('cancel-in-progress: false');
