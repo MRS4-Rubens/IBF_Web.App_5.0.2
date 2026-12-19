@@ -32,6 +32,39 @@
 ## Database roles
 
 1. Check the Neon project and branch first. All four databases use the name `neondb`. A role name alone cannot identify an environment.
+   On a **new, empty project only**, connect to `neondb` as its owner. Confirm the current database, user and existing roles first. If these roles already exist, verify their effective privileges and skip creation. Never reset existing passwords as part of setup.
+
+   ```sql
+   SELECT current_database(), current_user;
+   SELECT rolname FROM pg_roles WHERE rolname IN ('bizfolio_app', 'bizfolio_migration', 'bizfolio_backup');
+   ```
+
+   Before the first migration, run the following as owner on the confirmed fresh target. The migration login needs database CREATE for the Drizzle ledger schema and schema CREATE for application objects.
+
+   ```sql
+   BEGIN;
+   CREATE ROLE bizfolio_app LOGIN;
+   CREATE ROLE bizfolio_migration LOGIN;
+   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+   GRANT CONNECT ON DATABASE neondb TO bizfolio_app, bizfolio_migration;
+   GRANT CREATE ON DATABASE neondb TO bizfolio_migration;
+   GRANT USAGE ON SCHEMA public TO bizfolio_app;
+   GRANT USAGE, CREATE ON SCHEMA public TO bizfolio_migration;
+   COMMIT;
+   ```
+
+   Only for a fresh Production project, also run the following as owner before applying table grants.
+
+   ```sql
+   BEGIN;
+   CREATE ROLE bizfolio_backup LOGIN;
+   GRANT CONNECT ON DATABASE neondb TO bizfolio_backup;
+   GRANT USAGE ON SCHEMA public TO bizfolio_backup;
+   COMMIT;
+   ```
+
+   Set unique passwords for the new logins privately and save their URLs in the corresponding vault. Verify application and backup logins lack CREATE on both the database and public schema, administrative memberships and Neon Auth access. Stop if those checks fail.
+
 2. Use the pooled `bizfolio_app` URL as `DATABASE_URL` and the matching direct `bizfolio_migration` URL as `DATABASE_URL_UNPOOLED` for migrations. Use the Neon TLS options. Drizzle rejects a missing direct URL or mismatched pair. Keep owner, migration and backup credentials out of the deployed app.
 3. After migrations succeed on a fresh database, run [the scoped grants](../scripts/ops/database-role-grants.sql) in the Neon SQL Editor as `bizfolio_migration` on that exact database. Then verify the application connection and seed tax rates. Review grants when adding tables. There are no default grants on future tables.
 4. The grants cover the 18 application tables. When `bizfolio_backup` exists, they also give it read access to the application tables and Drizzle ledger. The existing full database backup still needs a separate dump and restore check covering provider-managed schemas. Do not assume these grants include Neon Auth.

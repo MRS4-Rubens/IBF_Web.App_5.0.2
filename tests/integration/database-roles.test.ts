@@ -47,6 +47,35 @@ it('migrates an empty database as the restricted role and separates app, history
     await expect(pg.exec('SELECT * FROM neon_auth.private_users')).rejects.toThrow(/permission denied/);
     await expect(pg.exec('SELECT * FROM public.unrelated')).rejects.toThrow(/permission denied/);
     await pg.exec('RESET ROLE;');
+    // Check each privilege separately. PostgreSQL treats a comma-separated list as "any".
+    const writable = await pg.query<{ relname: string; privileges: string }>(`
+      SELECT relname,
+        concat_ws(',', CASE WHEN has_table_privilege('bizfolio_app', oid, 'INSERT') THEN 'insert' END,
+                       CASE WHEN has_table_privilege('bizfolio_app', oid, 'UPDATE') THEN 'update' END,
+                       CASE WHEN has_table_privilege('bizfolio_app', oid, 'DELETE') THEN 'delete' END) AS privileges
+      FROM pg_class WHERE relnamespace = 'public'::regnamespace
+        AND relkind = 'r' AND relowner = 'bizfolio_migration'::regrole
+    `);
+    expect(Object.fromEntries(writable.rows.map(row => [row.relname, row.privileges]))).toEqual({
+      businesses: 'insert,update',
+      users: 'insert,update',
+      business_invitations: 'insert,update',
+      customers: 'insert,update',
+      products: 'insert,update',
+      financial_years: 'insert,update',
+      invoice_number_counters: 'insert,update',
+      payments: 'insert,update',
+      subscription_requests: 'insert,update',
+      platform_settings: 'insert,update',
+      invoices: 'insert,update,delete',
+      invoice_line_items: 'insert,update,delete',
+      credit_notes: 'insert,update,delete',
+      credit_note_line_items: 'insert,update,delete',
+      notifications: 'insert,update,delete',
+      tax_rates: 'insert',
+      audit_log: 'insert',
+      platform_settings_history: 'insert',
+    });
     const { rows } = await pg.query(`
       SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
         AND relkind = 'r' AND relowner = 'bizfolio_migration'::regrole
