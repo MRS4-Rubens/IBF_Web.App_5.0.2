@@ -174,9 +174,9 @@ One launch-prep branch, one review, one PR. Never commit to `main` directly.
 
 ### 3.14 GitHub Secrets and Variables
 - [ ] Settings → Secrets and variables → Actions → add everything in section 4.2.
-- [ ] **Replace every old development value.** Until now the E2E secrets (`E2E_STAGING_DATABASE_URL`, `E2E_STAGING_DATABASE_URL_UNPOOLED`, `E2E_NEON_AUTH_BASE_URL`) and the variable `E2E_DB_HOST_ALLOWLIST` point at the **old development** accounts. Overwrite all of them with the new **test** values, and set `E2E_FORBIDDEN_DB_HOSTS` / `E2E_FORBIDDEN_HOSTS` to the new **production** host and address. Then run E2E once (Actions → E2E (runner app) → Run workflow) and check it passes.
+- [ ] Check the [isolated E2E settings](e2e-staging-setup.md) before running the workflow. Only ibf-e2e belongs in the database allowlist. Keep shared and protected hosts excluded.
 - [ ] Delete the unused secrets/variables: `NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_STAGING_BRANCH_ID`, `E2E_VERCEL_BYPASS_SECRET`, `MAILOSAUR_API_KEY`, `MAILOSAUR_SERVER_ID`, `E2E_VERIFY_MODE`, `E2E_UPSTASH_REST_URL`, `E2E_UPSTASH_REST_TOKEN`, `E2E_UPSTASH_HOST_ALLOWLIST`.
-- [ ] `E2E_ADMIN_EMAIL` = a fake address such as `e2e-admin@example.test` (never receives mail; global setup creates the account on the first run) and a new random `E2E_ADMIN_PASSWORD` (TEST folder). Leave `BACKUPS_ENABLED`, `CRON_SECRET` and `CRON_APP_URL` unset until section 7 (7.10, 7.11). Configure the separate production migration and backup secrets as listed in section 4.2.
+- [ ] Use the synthetic `IBF_E2E_ADMIN_EMAIL` and a dedicated `IBF_E2E_ADMIN_PASSWORD`. Leave `BACKUPS_ENABLED`, `CRON_SECRET` and `CRON_APP_URL` unset until section 7 (7.10, 7.11). Configure the separate production migration and backup secrets as listed in section 4.2.
 - [ ] Proof: the manual E2E run passes. *(2026-11-20: 24 passed on the new test project.)*
 - [ ] `E2E_FORBIDDEN_DB_HOSTS` = the **production** Neon host(s); `E2E_FORBIDDEN_HOSTS` = the production address. These guards stop tests from ever touching production.
 
@@ -234,11 +234,11 @@ Set the repository secrets and variables below in Settings → Secrets and varia
 |---|---|---|---|
 | `BACKUP_S3_BUCKET=ibf-production-backups` (required in `production-backups`), `BACKUPS_ENABLED=true` (**only from section 7**) | Variable | — | Backup workflow |
 | `CRON_SECRET` + `CRON_APP_URL` (`https://<name>.onrender.com`) | Secret | **Prod** value after the switch | Manual "Run cron now" workflow (`run-cron-now.yml`) |
-| `E2E_STAGING_DATABASE_URL` (pooled), `E2E_STAGING_DATABASE_URL_UNPOOLED` (direct), `E2E_NEON_AUTH_BASE_URL` | Secret | **Test** Neon project | E2E (app on the runner + tests) |
-| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`, `E2E_CONFIRM_STAGING` | Secret | Test values only | E2E |
-| `E2E_DB_HOST_ALLOWLIST` | Variable | **Test** Neon host | E2E safety guard |
-| `E2E_FORBIDDEN_DB_HOSTS` / `E2E_FORBIDDEN_HOSTS` | Variable | **Prod** Neon host / prod address | E2E safety guard |
-| `E2E_EXPECT_VERIFICATION_REQUIRED` (optional) | Variable | Default **`true`** (unset = true): the tests expect a new sign-up to need the e-mail code. Set `false` only if the test project's Verify at Sign-up is ever OFF | E2E sign-up specs (journey, team, CA) |
+| `IBF_E2E_DATABASE_URL`, `IBF_E2E_DATABASE_URL_UNPOOLED`, `IBF_E2E_NEON_AUTH_BASE_URL` | Secret | Isolated E2E Neon project | App, migration and Auth |
+| `IBF_E2E_ADMIN_EMAIL`, `IBF_E2E_ADMIN_PASSWORD`, `IBF_E2E_VERIFIER_PASSWORD`, `E2E_CONFIRM_STAGING` | Secret | Isolated test settings | E2E |
+| `IBF_E2E_DB_HOST_ALLOWLIST` | Variable | Pooled and direct ibf-e2e hosts | Runner receives `E2E_DB_HOST_ALLOWLIST` |
+| `E2E_SHARED_DB_HOSTS` | Variable | Current Staging and legacy Test host pairs | Shared database exclusion |
+| `E2E_FORBIDDEN_DB_HOSTS` / `E2E_FORBIDDEN_HOSTS` | Variable | Protected databases and app hosts | E2E safety guard |
 | ~~`NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_STAGING_BRANCH_ID`, `E2E_VERCEL_BYPASS_SECRET`, `MAILOSAUR_*`, `E2E_UPSTASH_REST_URL`, `E2E_UPSTASH_REST_TOKEN`, `E2E_UPSTASH_HOST_ALLOWLIST`~~ | — | **No longer used** (L5): delete them from GitHub after L5 merges | — |
 | Cookie secret / cron secret for the runner app | — | Generated fresh **every run** by `e2e.yml` (never stored) | E2E app on the runner |
 

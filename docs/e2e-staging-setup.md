@@ -43,11 +43,16 @@ Set these repository secrets in Settings → Secrets and variables → Actions. 
 | `IBF_E2E_VERIFIER_PASSWORD` | Signup Verifier password injected as E2E_VERIFIER_PASSWORD for Playwright only |
 | `E2E_CONFIRM_STAGING` | Existing safety confirmation, exactly yes-this-is-not-production |
 
-Repository variables:
+Set repository variables under GitHub Settings → Secrets and variables → Actions → Variables. Use comma-separated hostnames without URLs or credentials. Mirror the lists in the ignored `.env.e2e.local` using the runner names.
 
-- `IBF_E2E_DB_HOST_ALLOWLIST` contains only the pooled and direct hostnames for ibf-e2e.
-- `E2E_DB_HOST_ALLOWLIST` retains the old shared database hosts as an exclusion list for the isolated workflow. Keep this variable until that check is replaced.
-- `E2E_FORBIDDEN_DB_HOSTS` and `E2E_FORBIDDEN_HOSTS` exclude protected database and app hosts.
+| GitHub repository variable | Runner and local name | Purpose |
+|---|---|---|
+| `IBF_E2E_DB_HOST_ALLOWLIST` | `E2E_DB_HOST_ALLOWLIST` | Allow only the pooled and direct hosts of `ibf-e2e`. |
+| `E2E_SHARED_DB_HOSTS` | `E2E_SHARED_DB_HOSTS` | Reject both forms of current Staging and legacy Test during isolated preflight. Keep this list nonempty. |
+| `E2E_FORBIDDEN_DB_HOSTS` | `E2E_FORBIDDEN_DB_HOSTS` | Block both forms of current and legacy Production and Staging/Test. |
+| `E2E_FORBIDDEN_HOSTS` | `E2E_FORBIDDEN_HOSTS` | Block protected app hosts. |
+
+Remove each legacy exclusion only after retiring its database. Keep current Staging in both exclusion lists.
 
 ## 3. Safety guards
 

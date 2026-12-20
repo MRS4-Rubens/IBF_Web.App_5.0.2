@@ -257,7 +257,10 @@ describe('LAUNCH-L5 E2E workflow runs the app on the runner', () => {
   it('keeps verifier access out of the app and never selects legacy database secrets', () => {
     expect(wf).not.toMatch(/secrets\.E2E_(STAGING|ISOLATED)_/);
     expect(wf).toContain('E2E_TARGET: isolated');
-    expect(wf).toContain('vars.IBF_E2E_DB_HOST_ALLOWLIST');
+    expect(wf.split('\n').filter(line => line.trim() === 'E2E_DB_HOST_ALLOWLIST: ${{ vars.IBF_E2E_DB_HOST_ALLOWLIST }}')).toHaveLength(2);
+    expect(wf.split('\n').filter(line => line.trim() === 'E2E_SHARED_DB_HOSTS: ${{ vars.E2E_SHARED_DB_HOSTS }}')).toHaveLength(2);
+    expect(wf).toContain('E2E_DB_HOST_ALLOWLIST E2E_SHARED_DB_HOSTS E2E_FORBIDDEN_DB_HOSTS');
+    expect(wf).not.toContain('vars.E2E_DB_HOST_ALLOWLIST');
     expect(wf.match(/E2E_VERIFIER_PASSWORD: /g)).toHaveLength(1);
     expect(wf).toMatch(/Run Playwright E2E suite\s+env:\s+E2E_VERIFIER_PASSWORD: /);
   });
