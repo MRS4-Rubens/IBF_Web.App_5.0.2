@@ -359,11 +359,11 @@ Follow this checklist when processing an account closure request:
 ### What protects the data
 | Layer | What it covers | Kept for |
 |---|---|---|
-| **Neon history (Free plan)** | Restore the production database to any moment in the last **6 hours** (Neon console → Restore, or a branch from a past time) | 6 hours |
-| **Nightly encrypted dump** (`.github/workflows/backup-db.yml`) | Scheduled database dump. Verify managed `neon_auth` coverage in a restore drill. Runs when enabled at 21:00 UTC (02:30 IST) | 7 daily + 4 weekly (Sunday) copies |
+| **Neon history (Free plan)** | Restore the whole branch including managed Auth within available history (Neon console → Restore, or a branch from a past time) | Up to 6 hours or 1 GB of changes, whichever comes first |
+| **Nightly encrypted dump** (`.github/workflows/backup-db.yml`) | Application data (`public`) and migration history (`drizzle`) only. Excludes `neon_auth`. Runs when enabled at 21:00 UTC (02:30 IST) | 7 daily + 4 weekly (Sunday) copies |
 | **Invoice PDFs and logos** | Target private bucket `ibf-production` has versioning enabled. Check previous versions before recovery. Database dumps exclude object contents. | Versioning alone provides no independent backup |
 
-- The dump is `pg_dump` (Postgres 18, custom format, compressed), checked to contain the `invoices` table, encrypted with gpg AES-256 using the `PRODUCTION_BACKUP_ENCRYPTION_PASSPHRASE` secret, and uploaded to the bucket selected by `BACKUP_S3_BUCKET` (`daily/`, `weekly/`). The plain copy never leaves the runner.
+- The dump is `pg_dump` (Postgres 18, custom format, compressed), checked for data entries for `invoices` and `__drizzle_migrations`, encrypted with gpg AES-256 using the `PRODUCTION_BACKUP_ENCRYPTION_PASSPHRASE` secret, and uploaded to the bucket selected by `BACKUP_S3_BUCKET` (`daily/`, `weekly/`). The plain copy never leaves the runner.
 - Update the backup workflow's `PG_IMAGE` pin by inspecting the chosen [official PostgreSQL image](https://hub.docker.com/_/postgres) with `docker buildx imagetools inspect docker.io/library/postgres:<version>`. Verify the manifest includes `linux/amd64` and the client major is at least the Neon server major. Update the version and digest together, then verify a dump, encryption, decryption, and restore with dummy data before merging.
 - The backup job checks that the configured direct URL connects as `bizfolio_backup` to `neondb`. When changing the credential, verify the Neon project and branch as well as the role and database.
 - **Workflow gate**: the workflow only runs when the GitHub variable `BACKUPS_ENABLED` is `true`. Once on, a missing secret fails the run instead of skipping silently.
@@ -376,7 +376,14 @@ Verify or create the `production-backups` environment under GitHub Settings → 
 
 At approved cutover, set the six environment secrets referenced by [backup-db.yml](../.github/workflows/backup-db.yml): `PRODUCTION_BACKUP_DATABASE_URL_UNPOOLED`, `PRODUCTION_BACKUP_ENCRYPTION_PASSPHRASE`, `PRODUCTION_BACKUP_S3_ACCESS_KEY_ID`, `PRODUCTION_BACKUP_S3_SECRET_ACCESS_KEY`, `PRODUCTION_BACKUP_S3_REGION` and `PRODUCTION_BACKUP_S3_ENDPOINT`.
 
-Set the repository variable `BACKUP_S3_BUCKET=ibf-production-backups` explicitly. The workflow fallback `bizfolio-backups` is legacy. Check the branch restriction, read-only database grants, matching bucket key and repository gate before activation. Verify a scheduled encrypted upload and an isolated restore, including managed Auth coverage. Retain historical backups and credentials until separately approved retirement.
+Before merging this workflow, pause backups with `BACKUPS_ENABLED=false` and drain running jobs during the approved switch. Set **environment variable** `BACKUP_S3_BUCKET=ibf-production-backups` in GitHub Actions environment `production-backups`. Missing or different destinations fail before the dump. Check the branch restriction, restricted database grants and bucket key before re-enabling. Verify encrypted upload and isolated restore. Retain historical backups and credentials until separately approved retirement.
+
+### Managed login recovery
+
+[Neon instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore) includes `neon_auth`. Check [Free history limits](https://neon.com/docs/introduction/plans) and the actual available recovery point under Backup & Restore. Preview the chosen time first. Prefer an isolated recovery branch and verify login with a controlled test account, matching application user IDs and business access before switching. Review sessions and password changes since the recovery point. A historical preview alone does not test sign-in.
+
+Outside available history, preserve any surviving Auth branch. An application dump cannot recreate credentials or sessions. Restore app data separately and reconcile identities against verified surviving accounts before reopening access. If Auth is lost, stop and escalate for identity recovery. Never infer ownership from email alone.
+
 
 ### Practice drill with dummy data
 
@@ -389,11 +396,13 @@ Use a private, disposable Neon test project with two branches. The source should
    drill_dir=$(mktemp -d) || exit 1
    export PGSSLMODE=require
 
-   pg_dump -W --host='<test-source-direct-host>' --username='<test-source-role>' \
+   pg_dump --schema=public --schema=drizzle -W --host='<test-source-direct-host>' --username='<test-source-role>' \
      --dbname=neondb --format=custom --no-owner --no-acl --file="$drill_dir/source.dump" &&
      gpg --symmetric --cipher-algo AES256 --output "$drill_dir/test.dump.gpg" "$drill_dir/source.dump" &&
      gpg --decrypt --output "$drill_dir/restore.dump" "$drill_dir/test.dump.gpg" &&
      cmp "$drill_dir/source.dump" "$drill_dir/restore.dump" &&
+     psql -X -W --host='<test-restore-direct-host>' --username='<test-restore-role>' \
+       --dbname=restore_check -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public RESTRICT' &&
      pg_restore -W --host='<test-restore-direct-host>' --username='<test-restore-role>' \
        --dbname=restore_check --exit-on-error --no-owner --no-acl "$drill_dir/restore.dump"
    ```
@@ -405,7 +414,7 @@ Use a private, disposable Neon test project with two branches. The source should
 ### Restore (drill every 3 months, never over production)
 1. Select a known-good archive and its matching credentials from the correct backup generation: `aws s3 cp --endpoint-url <BACKUP_S3_ENDPOINT> s3://<verified-source-bucket>/daily/<file>.dump.gpg .`
 2. Decrypt in a terminal: `gpg --pinentry-mode loopback --decrypt --output db.dump <file>.dump.gpg`. It asks for the passphrase (do **not** add `--batch`: batch mode never asks, so decryption would fail).
-3. In the **test** Neon project, create a new branch and an **empty** database in it (e.g. `restore_check`), then restore into that database and stop at the first error: `pg_restore --exit-on-error --no-owner --no-acl --dbname "<restore_check direct URL>" db.dump` (Postgres 18 client). Check the exit status is **0** (`echo $?`). Without `--exit-on-error`, `pg_restore` skips failed objects (for example a missing constraint or guard trigger) and still finishes, so the data checks below could pass on an incomplete copy. If it fails, drop and re-create the empty database and try again; never continue on a partial restore.
+3. In the **test** Neon project, create a new branch and an **empty** database in it (e.g. `restore_check`), verify the target is the new empty test database and inspect `pg_restore --list db.dump`. If it includes `SCHEMA - public`, run `DROP SCHEMA public RESTRICT` only in that newly created empty test database as its owner. Stop on any dependency error. Never use CASCADE. Then restore into that database and stop at the first error: `pg_restore --exit-on-error --no-owner --no-acl --dbname "<restore_check direct URL>" db.dump` (Postgres 18 client). Check the exit status is **0** (`echo $?`). Without `--exit-on-error`, `pg_restore` skips failed objects (for example a missing constraint or guard trigger) and still finishes, so the data checks below could pass on an incomplete copy. If it fails, drop and re-create the empty database and try again; never continue on a partial restore.
 4. Check with SQL, running the same queries on the **restored** database and on a **frozen reference** of the source.
    The live source keeps changing after the dump (new invoices, payments, sign-ups), so never compare with it directly.
    **Reference:** in the source Neon project, create a branch **from a past time** = the moment the dump ran: open the
@@ -424,13 +433,11 @@ Use a private, disposable Neon test project with two branches. The source should
    - Anything else, for example an **extra** row in the restore (a delete leaves no timestamp, so its time cannot be
      checked): **inconclusive**. Repeat the drill at a quieter time; only a fail or a repeated unexplained difference
      counts against the backup.
-   Signing in cannot test logins here: the Render app and its Auth URL point at another database, so count the login
-   rows instead.
+   These checks cover application data only. Test managed login recovery separately.
    ```sql
-   -- Users and logins (Neon Auth lives in the same database), then the money tables.
+   -- Application users, migration history and financial data.
    SELECT
-     (SELECT count(*) FROM neon_auth."user")  AS auth_users,
-     (SELECT count(*) FROM neon_auth.account) AS auth_accounts,
+     (SELECT count(*) FROM drizzle.__drizzle_migrations) AS migrations,
      (SELECT count(*) FROM users)             AS app_users,
      (SELECT count(*) FROM businesses)        AS businesses,
      (SELECT count(*) FROM invoices)          AS invoices,
@@ -453,7 +460,7 @@ For a real incident (both paths: Neon 6-hour restore **and** restore from a dump
    - **in-place restore** of the branch (Neon instant restore): Neon keeps the pre-restore state as a separate backup branch; find it in the branch list after restoring ([Neon instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore)).
 3. **Restore** to the chosen point: the Neon 6-hour restore if the problem is that recent, otherwise the latest good dump as above (exit status 0), and check it.
 4. **Reconcile the gap** between the restore point and the moment writes stopped, comparing the restored copy with the pre-restore database:
-   - **New or changed rows** exist only in the pre-restore database: list new sign-ups and account data (`users`, `businesses`, team invitations, subscription requests) as well as invoices, credit notes, payments, customers and products with `created_at` / `updated_at` after the restore point. A new sign-up's login lives in the same database (`neon_auth`), so restore it together with its app rows. **Decide for each one** whether it is a valid change (re-enter it) or part of the damage that caused the incident (leave it out; the restored value is the correct one). **Draft invoices and their line items:** compare them directly between the two databases rather than by timestamp (saving a draft does not always update its `updated_at`). Write the valid ones down here; they are **re-entered through the app after step 5, never with SQL**, so invoice numbering, seller snapshots, checks and the audit log stay correct.
+   - **New or changed rows** exist only in the pre-restore database: list new sign-ups and account data (`users`, `businesses`, team invitations, subscription requests) as well as invoices, credit notes, payments, customers and products with `created_at` / `updated_at` after the restore point. Check each login against the separately preserved Auth state. Follow Managed login recovery above. **Decide for each one** whether it is a valid change (re-enter it) or part of the damage that caused the incident (leave it out; the restored value is the correct one). **Draft invoices and their line items:** compare them directly between the two databases rather than by timestamp (saving a draft does not always update its `updated_at`). Write the valid ones down here; they are **re-entered through the app after step 5, never with SQL**, so invoice numbering, seller snapshots, checks and the audit log stay correct.
    - **Deleted rows come back** in the restored copy (a deleted row leaves no timestamp to find). List rows present in the restored copy but missing from the pre-restore database for `businesses`, `users`, `customers`, draft `invoices` and draft `credit_notes`. Also check `audit_log` for `account_closure_requested` (and other deletions) after the restore point. **Review each listed row** with its audit trail: repeat only deletions that were intended (for example a processed account closure or a purged draft), so a closed account cannot be used again. Keep rows that disappeared **because of the incident itself**: restoring them is the point of the recovery. Finalized invoices and credit notes are never deleted (guard triggers), so they need no check.
 5. **Configure the recovered service while it is suspended.** Keep the cron-job.org jobs paused until step 6 is done.
    - Render `DATABASE_URL` → the recovered database's **pooled** URL (the app);
