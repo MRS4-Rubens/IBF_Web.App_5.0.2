@@ -176,8 +176,9 @@ For Development, set `UPSTASH_REDIS_REST_URL=http://127.0.0.1:18080` and use tha
 | `E2E_CONFIRM_STAGING` | Tests: E2E | No | No | Affirmative safety string (`yes-this-is-not-production`) required before running E2E. | E2E suite aborts immediately if absent or invalid. |
 | `E2E_FORBIDDEN_HOSTS` | Tests: E2E | No | No | Comma-separated deny list of production hostnames to prevent targeting production. | E2E suite aborts if target matches any forbidden host. |
 | `E2E_DATABASE_URL` | Tests: E2E | No | No | Database connection string for the dedicated E2E database (used for verification queries). | Required: the suite refuses to start. |
-| `E2E_DB_HOST_ALLOWLIST` | Tests: E2E | No | No | Comma-separated allowlist of permitted E2E database hostnames. | Required; the suite aborts if the database host is not allowlisted. |
-| `E2E_FORBIDDEN_DB_HOSTS` | Tests: E2E | No | No | Comma-separated deny list of production database hostnames. | Required; the suite aborts if the database host matches one. |
+| `E2E_DB_HOST_ALLOWLIST` | Tests: E2E | No | No | Only the pooled and direct ibf-e2e hosts, supplied by GitHub variable `IBF_E2E_DB_HOST_ALLOWLIST`. | Required. The suite rejects unlisted hosts. |
+| `E2E_SHARED_DB_HOSTS` | Tests: E2E | No | No | Comma-separated pooled and direct hosts for current Staging and legacy Test. | Required. Isolated preflight rejects an empty list or a matching database endpoint. |
+| `E2E_FORBIDDEN_DB_HOSTS` | Tests: E2E | No | No | Comma-separated pooled and direct hosts for current and legacy Production and Staging/Test. | Required. The suite rejects matching hosts even if allowed elsewhere. |
 | `E2E_VERIFIER_PASSWORD` | Tests: E2E | No | No | Playwright only, never supply to the app. | Synthetic signup confirmation fails without it. |
 | `E2E_VERIFY_MODE` | Tests: E2E | No | No | How signup e-mails are verified: `db` (confirm synthetic accounts with the restricted verifier; `direct_db` is an alias). The CI workflow forces `db`. | Defaults to `db`. |
 | `E2E_EXPECT_VERIFICATION_REQUIRED` | Tests: E2E | No | No | Flag indicating whether email verification is enforced on signup (`true`/`false`). | Defaults to `true`. |

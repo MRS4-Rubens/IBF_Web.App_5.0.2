@@ -37,6 +37,7 @@ jobs:
       E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.IBF_E2E_DATABASE_URL_UNPOOLED }}
       E2E_NEON_AUTH_BASE_URL: ${{ secrets.IBF_E2E_NEON_AUTH_BASE_URL }}
       E2E_DB_HOST_ALLOWLIST: ${{ vars.IBF_E2E_DB_HOST_ALLOWLIST }}
+      E2E_SHARED_DB_HOSTS: ${{ vars.E2E_SHARED_DB_HOSTS }}
       E2E_FORBIDDEN_DB_HOSTS: ${{ vars.E2E_FORBIDDEN_DB_HOSTS }}
       E2E_FORBIDDEN_HOSTS: ${{ vars.E2E_FORBIDDEN_HOSTS }}
       E2E_ADMIN_EMAIL: ${{ secrets.IBF_E2E_ADMIN_EMAIL }}
@@ -48,7 +49,7 @@ jobs:
         run: |
           MISSING=""
           for NAME in E2E_CONFIRM_STAGING E2E_DATABASE_URL E2E_STAGING_DATABASE_URL_UNPOOLED E2E_NEON_AUTH_BASE_URL \
-                      E2E_DB_HOST_ALLOWLIST E2E_FORBIDDEN_DB_HOSTS E2E_FORBIDDEN_HOSTS E2E_ADMIN_EMAIL E2E_ADMIN_PASSWORD; do
+                      E2E_DB_HOST_ALLOWLIST E2E_SHARED_DB_HOSTS E2E_FORBIDDEN_DB_HOSTS E2E_FORBIDDEN_HOSTS E2E_ADMIN_EMAIL E2E_ADMIN_PASSWORD; do
             if [ -z "${!NAME:-}" ]; then MISSING="$MISSING $NAME"; fi
           done
           if [ "$HAS_VERIFIER" != true ]; then MISSING="$MISSING IBF_E2E_VERIFIER_PASSWORD"; fi
@@ -151,7 +152,7 @@ jobs:
         env:
           E2E_ADMIN_PASSWORD: ${{ secrets.IBF_E2E_ADMIN_PASSWORD }}
           E2E_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.IBF_E2E_DATABASE_URL_UNPOOLED }}
-          E2E_SHARED_DB_HOSTS: ${{ vars.E2E_DB_HOST_ALLOWLIST }}
+          E2E_SHARED_DB_HOSTS: ${{ vars.E2E_SHARED_DB_HOSTS }}
         run: pnpm exec tsx scripts/ci/check-isolated-e2e.ts
 
       - name: Generate per-run secrets

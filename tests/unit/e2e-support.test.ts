@@ -302,8 +302,8 @@ describe('e2e support helpers', () => {
         expect(() => assertIsolatedE2eTarget(isolatedEnv, pooledUrl, authUrl, sharedHost)).not.toThrow();
       });
 
-      it('rejects reuse of a shared staging host, including its pooled spelling', () => {
-        expect(() => assertIsolatedE2eTarget(isolatedEnv, pooledUrl, authUrl, new URL(pooledUrl).hostname))
+      it.each([dbHost, new URL(pooledUrl).hostname])('rejects a shared endpoint anywhere in the list (%s)', (host) => {
+        expect(() => assertIsolatedE2eTarget(isolatedEnv, pooledUrl, authUrl, [sharedHost, host].join(',')))
           .toThrow('different database endpoint from shared staging');
       });
 
