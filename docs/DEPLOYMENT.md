@@ -402,19 +402,33 @@ Use a private, disposable Neon test project with two branches. The source should
      gpg --decrypt --output "$drill_dir/restore.dump" "$drill_dir/test.dump.gpg" &&
      cmp "$drill_dir/source.dump" "$drill_dir/restore.dump" &&
      psql -X -W --host='<test-restore-direct-host>' --username='<test-restore-role>' \
-       --dbname=restore_check -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public RESTRICT' &&
-     pg_restore -W --host='<test-restore-direct-host>' --username='<test-restore-role>' \
+       --dbname=restore_check -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public' &&
+     pg_restore --list "$drill_dir/restore.dump" > "$drill_dir/full.list" &&
+     awk '!($4 == "SCHEMA" && $5 == "-" && $6 == "public")' "$drill_dir/full.list" > "$drill_dir/restore.list" &&
+     pg_restore --use-list="$drill_dir/restore.list" -W --host='<test-restore-direct-host>' --username='<test-restore-role>' \
        --dbname=restore_check --exit-on-error --no-owner --no-acl "$drill_dir/restore.dump"
    ```
 
 2. Require a successful exit from the entire command chain. If a restore attempt leaves a partial database, start the next attempt with a fresh empty test destination.
 3. Run the SQL checks in [restore step 4](#restore-drill-every-3-months-never-over-production) against both the idle source and the restored database. Compare the counts and invoice numbering. Use the idle test source as the reference for this drill. The encrypted archive stays in the private workspace, so there is no bucket download.
-4. Record the comparison result. Delete the three dummy archive files and their temporary directory, then remove the two disposable branches when they are no longer needed.
+4. Record the comparison result. Delete the temporary lists, the three dummy archive files and their temporary directory, then remove the two disposable branches when they are no longer needed.
 
 ### Restore (drill every 3 months, never over production)
 1. Select a known-good archive and its matching credentials from the correct backup generation: `aws s3 cp --endpoint-url <BACKUP_S3_ENDPOINT> s3://<verified-source-bucket>/daily/<file>.dump.gpg .`
 2. Decrypt in a terminal: `gpg --pinentry-mode loopback --decrypt --output db.dump <file>.dump.gpg`. It asks for the passphrase (do **not** add `--batch`: batch mode never asks, so decryption would fail).
-3. In the **test** Neon project, create a new branch and an **empty** database in it (e.g. `restore_check`), verify the target is the new empty test database and inspect `pg_restore --list db.dump`. If it includes `SCHEMA - public`, run `DROP SCHEMA public RESTRICT` only in that newly created empty test database as its owner. Stop on any dependency error. Never use CASCADE. Then restore into that database and stop at the first error: `pg_restore --exit-on-error --no-owner --no-acl --dbname "<restore_check direct URL>" db.dump` (Postgres 18 client). Check the exit status is **0** (`echo $?`). Without `--exit-on-error`, `pg_restore` skips failed objects (for example a missing constraint or guard trigger) and still finishes, so the data checks below could pass on an incomplete copy. If it fails, drop and re-create the empty database and try again; never continue on a partial restore.
+3. In the **test** Neon project, create a new branch and an empty database named `restore_check`. Verify the direct host, database and restore owner. The scoped archive omits extension creation. Migration 0027 uses `public.gin_trgm_ops` for six search indexes. Install `pg_trgm` in the target's existing public schema first. Skip only the duplicate schema creation entry, keeping all objects in it. Stop if extension setup fails or the operator class is missing.
+
+   ```bash
+   # Set PGHOST and PGUSER to the isolated test host and restore owner first.
+   export PGSSLMODE=require
+   psql -X -W -h "${PGHOST:?}" -U "${PGUSER:?}" -d restore_check -v ON_ERROR_STOP=1 \
+     -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public' &&
+   pg_restore --list db.dump > full.list &&
+   awk '!($4 == "SCHEMA" && $5 == "-" && $6 == "public")' full.list > restore.list &&
+   pg_restore -W -h "${PGHOST:?}" -U "${PGUSER:?}" --use-list=restore.list --exit-on-error --no-owner --no-acl --dbname=restore_check db.dump
+   ```
+
+   Check the exit status is **0** (`echo $?`). Without `--exit-on-error`, `pg_restore` skips failed objects (for example a missing constraint or guard trigger) and still finishes, so the data checks below could pass on an incomplete copy. If it fails, drop and re-create the empty database and try again; never continue on a partial restore.
 4. Check with SQL, running the same queries on the **restored** database and on a **frozen reference** of the source.
    The live source keeps changing after the dump (new invoices, payments, sign-ups), so never compare with it directly.
    **Reference:** in the source Neon project, create a branch **from a past time** = the moment the dump ran: open the
@@ -435,6 +449,9 @@ Use a private, disposable Neon test project with two branches. The source should
      counts against the backup.
    These checks cover application data only. Test managed login recovery separately.
    ```sql
+   -- Compare against the source (six indexes when migration 0027 applied with pg_trgm).
+   SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+     AND indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname;
    -- Application users, migration history and financial data.
    SELECT
      (SELECT count(*) FROM drizzle.__drizzle_migrations) AS migrations,

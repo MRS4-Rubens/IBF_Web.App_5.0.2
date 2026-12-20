@@ -13,9 +13,8 @@ name: Nightly database backup
 # Restore (drill every 3 months, into a Neon branch of the TEST project, never over production):
 #   aws s3 cp --endpoint-url "$ENDPOINT" s3://ibf-production-backups/daily/<file>.dump.gpg .
 #   gpg --pinentry-mode loopback --decrypt --output db.dump <file>.dump.gpg   # asks for the passphrase (no --batch)
-#   Follow docs/DEPLOYMENT.md Restore step 3 to prepare the empty public schema before restoring.
-#   pg_restore --exit-on-error --no-owner --no-acl --dbname "<EMPTY restore_check database direct URL>" db.dump
-#   echo $?   # must be 0; then run the SQL checks in docs/DEPLOYMENT.md "Restore" step 4
+#   Follow docs/DEPLOYMENT.md Restore step 3 to install pg_trgm and skip duplicate public schema creation.
+#   Require pg_restore --exit-on-error to succeed and compare the indexes and data in step 4.
 on:
   schedule:
     - cron: '0 21 * * *' # 21:00 UTC = 02:30 IST

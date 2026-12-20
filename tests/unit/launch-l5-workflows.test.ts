@@ -101,6 +101,18 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
     expect(wf.match(/aws s3 cp [^\n]*\n\s*"\$RUNNER_TEMP\/backup\/[^"]+"/g)?.every((line) => line.includes('db.dump.gpg'))).toBe(true);
   });
 
+  it('prepares pg_trgm before restoring scoped archives in both recovery procedures', () => {
+    const docs = read('docs/DEPLOYMENT.md');
+    const restores = docs.split('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public').slice(1);
+    expect(restores).toHaveLength(2);
+    for (const procedure of restores) {
+      const steps = procedure.split('```')[0];
+      expect(steps).toContain('$4 == "SCHEMA" && $5 == "-" && $6 == "public"');
+      expect(steps).toMatch(/pg_restore .*--use-list=.*restore\.list/);
+      expect(steps).toContain('--exit-on-error');
+    }
+  });
+
   it('requires the new backup destination before dumping', () => {
     expect(wf).toContain("S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}");
     expect(wf).toMatch(/if \[ "\$S3_BUCKET" != "ibf-production-backups" \]; then[^]*?exit 1\s+fi[^]*?sh -c 'pg_dump /);
