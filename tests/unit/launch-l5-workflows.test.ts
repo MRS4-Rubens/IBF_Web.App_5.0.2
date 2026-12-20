@@ -87,7 +87,10 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
   it('dumps with Postgres 18, checks the dump, encrypts with AES-256 and shreds the plain copy before upload', () => {
     expect(wf).toContain('PG_IMAGE: postgres:18');
     expect(wf).toContain('docker run --rm --user "$(id -u):$(id -g)" -e PGURL=');
-    expect(wf).toContain("grep -q 'TABLE public invoices'");
+    const dump = wf.match(/sh -c 'pg_dump ([^']+)'/)?.[1];
+    expect(dump?.match(/--schema=\S+/g)).toEqual(['--schema=public', '--schema=drizzle']);
+    expect(wf).toContain("grep -q ' TABLE DATA public invoices '");
+    expect(wf).toContain("grep -q ' TABLE DATA drizzle __drizzle_migrations '");
     expect(wf).toContain('--symmetric --cipher-algo AES256');
     expect(wf).toContain('shred -u "$RUNNER_TEMP/backup/db.dump"');
     const encryptAt = wf.indexOf('- name: Encrypt');
@@ -98,8 +101,21 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
     expect(wf.match(/aws s3 cp [^\n]*\n\s*"\$RUNNER_TEMP\/backup\/[^"]+"/g)?.every((line) => line.includes('db.dump.gpg'))).toBe(true);
   });
 
-  it('keeps 7 daily + 4 weekly copies in bizfolio-backups', () => {
-    expect(wf).toContain("S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET || 'bizfolio-backups' }}");
+  it('prepares pg_trgm before restoring scoped archives in both recovery procedures', () => {
+    const docs = read('docs/DEPLOYMENT.md');
+    const restores = docs.split('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public').slice(1);
+    expect(restores).toHaveLength(2);
+    for (const procedure of restores) {
+      const steps = procedure.split('```')[0];
+      expect(steps).toContain('$4 == "SCHEMA" && $5 == "-" && $6 == "public"');
+      expect(steps).toMatch(/pg_restore .*--use-list=.*restore\.list/);
+      expect(steps).toContain('--exit-on-error');
+    }
+  });
+
+  it('requires the new backup destination before dumping', () => {
+    expect(wf).toContain("S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}");
+    expect(wf).toMatch(/if \[ "\$S3_BUCKET" != "ibf-production-backups" \]; then[^]*?exit 1\s+fi[^]*?sh -c 'pg_dump /);
   });
 
   const backupKey = (prefix: string, day: number) =>
