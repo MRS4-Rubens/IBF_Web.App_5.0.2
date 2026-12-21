@@ -963,7 +963,7 @@ Email and password are the available authentication method. Enable social authen
 
 ## Health endpoint, request IDs & cron monitoring (OPT-001)
 
-The details are in "Monitoring & Logging" above. The alert rules and uptime monitor are listed in `docs/DEPLOYMENT.md` ("Monitoring & alerting") and are created on launch day.
+See “Monitoring & Logging” above and the [monitoring procedure](docs/DEPLOYMENT.md). Check the existing Production and Staging Sentry projects separately. UptimeRobot checks Production availability. Verify scheduled jobs and backups independently.
 - **Rules**:
   - New API routes we own wrap their handler in `runWithRequestId(requestIdFromHeaders(request.headers), ...)`.
   - Do not set `x-request-id` on publicly cached responses (see the logo route).

@@ -10,17 +10,17 @@ describe('appEnv NEXT_PUBLIC_APP_URL', () => {
     const outcome = parse({
       NODE_ENV: 'production',
       RENDER: 'true',
-      NEXT_PUBLIC_APP_URL: 'https://bizfolio-test.onrender.com/',
+      NEXT_PUBLIC_APP_URL: 'https://ibf-staging.example.test/',
     });
-    expect(outcome).toEqual({ ok: true, value: { NEXT_PUBLIC_APP_URL: 'https://bizfolio-test.onrender.com' } });
+    expect(outcome).toEqual({ ok: true, value: { NEXT_PUBLIC_APP_URL: 'https://ibf-staging.example.test' } });
   });
 
   it('requires an explicit URL in production on Render and in CI', () => {
-    expect(parse({ NODE_ENV: 'production', RENDER: 'true', RENDER_EXTERNAL_URL: 'https://bizfolio-test.onrender.com' }).ok).toBe(false);
+    expect(parse({ NODE_ENV: 'production', RENDER: 'true', RENDER_EXTERNAL_URL: 'https://ibf-staging.example.test' }).ok).toBe(false);
     expect(parse({ NODE_ENV: 'production', SKIP_ENV_VALIDATION: '1' }).ok).toBe(false);
   });
 
-  it.each(['http://bizfolio-test.onrender.com', 'https://localhost:3000', 'https://bizfolio-test.onrender.com/path'])(
+  it.each(['http://ibf-staging.example.test', 'https://localhost:3000', 'https://ibf-staging.example.test/path'])(
     'rejects invalid Render origin %s even with the CI bypass set',
     (url) => {
       expect(parse({

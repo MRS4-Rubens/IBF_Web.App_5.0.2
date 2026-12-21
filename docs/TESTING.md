@@ -1,6 +1,6 @@
-# Bill Matrix — Testing Architecture & Strategy (TEST-002)
+# Invoice BizFolio — Testing Architecture & Strategy (TEST-002)
 
-This document defines the testing strategy, suites, harness rules, safety guards, and mutation testing procedures for Bill Matrix (`BM_FixApp v1.1`).
+For browser tests, follow the [isolated E2E runner guide](e2e-staging-setup.md). The historical check name “E2E staging configuration” refers to the isolated runner. Use the [release checklist](LAUNCH_CHECKLIST.md#6-verify-staging-on-demand) for manual testing on hosted Staging.
 
 ---
 

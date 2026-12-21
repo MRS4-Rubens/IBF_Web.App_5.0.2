@@ -4,10 +4,10 @@ name: E2E (runner app)
 # (http://localhost:3000), then runs the Playwright suite against it.
 # E-mail confirmation uses E2E_VERIFY_MODE=db (restricted synthetic signup helper).
 #
-# The app and the tests use ONLY test services: the test Neon database + its Neon Auth, plus a local Redis look-alike
+# The required check retains its staging label. It targets ibf-e2e and its own Neon Auth, plus runner-local Redis
 # (rate limits). Cloudflare (PDF) and Brevo get obviously fake keys, so no real PDF or e-mail is ever sent.
-# Neon Auth allows localhost by default ("Allow Localhost"), so no trusted-domain step is needed on the test
-# project. (Production must have Allow Localhost OFF: checklist section 3.)
+# Verify Allow Localhost is on for ibf-e2e and off for Production (launch checklist section 3).
+# The hosted Staging service is separate from this runner.
 
 on:
   pull_request:

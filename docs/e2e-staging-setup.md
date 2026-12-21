@@ -1,6 +1,6 @@
 # E2E runner configuration
 
-The required check retains the name **E2E staging configuration**. Every branch uses the dedicated `ibf-e2e` project. Never point the suite at Development or either hosted app. The [workflow](../.github/workflows/e2e.yml) does not fall back to older secrets.
+The required check retains the name **E2E staging configuration**. The current workflow targets the dedicated `ibf-e2e` project. Never point the suite at Development or either hosted app. The [workflow](../.github/workflows/e2e.yml) does not fall back to older secrets.
 
 The Playwright suite (`e2e/`) runs in GitHub Actions (`.github/workflows/e2e.yml`) on every pull request and from
 the manual "Run workflow" button. **The pull request is built and
@@ -59,6 +59,12 @@ Remove each legacy exclusion only after retiring its database. Keep current Stag
 The workflow serializes runs, checks role names and endpoint agreement before migrations, and serves the app on localhost. The test administrator is synthetic. The application role cannot modify Neon Auth or invoke the verifier. The migration role does not verify users.
 
 Keep signup verification enabled. Only Playwright uses the direct bizfolio_e2e_verifier login. It calls the branch-bound `ibf_e2e.confirm_signup(text)` function for the test administrator or a generated journey, staff or CA identity under example.test. This tests sign-in after confirmation, not email delivery. Never give the app or CI an owner URL.
+
+### How the Auth URL reaches the app
+
+The workflow checks the `IBF_E2E_NEON_AUTH_BASE_URL` secret under the name `E2E_NEON_AUTH_BASE_URL`. The isolated app receives the same endpoint as `NEON_AUTH_BASE_URL`. For a local run, pass only that isolated endpoint to the app. Keep the verifier password out of the app process.
+
+The shared and forbidden lists can include retired endpoints. Those entries block accidental reuse. They do not grant access or require the old services to run.
 
 ## 4. Running locally
 

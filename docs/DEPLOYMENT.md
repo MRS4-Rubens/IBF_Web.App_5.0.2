@@ -2,18 +2,18 @@
 
 ## Environment rollout
 
-Production auto-deploy stays **off** during this rollout. A merge updates GitHub only. The [original pilot checklist](LAUNCH_CHECKLIST.md) records historical settings. Use the [environment table](../README.md#environment-variables) for current requirements.
+Production auto-deploy stays **off** during this rollout. Merging does not deploy the Production web service. GitHub workflows may still run. Use the [release checklist](LAUNCH_CHECKLIST.md) for the existing installation. Use the [environment table](../README.md#environment-variables) for current requirements.
 
-Prepare credentials first, then configure and verify one environment at a time. These are intended targets. Verify the actual project, branch and bucket before changing anything.
+Prepare credentials first, then configure and verify one environment at a time. Use the existing targets below. Verify the actual project, branch and bucket before changing anything.
 
 | Environment | Neon project and private document bucket (same name) | App location |
 | --- | --- | --- |
 | Development | `ibf-development` | Local development server |
-| E2E | `ibf-e2e` | Disposable runner, pending isolated workflow verification |
-| Staging | `ibf-staging` | Separate Render service for manual tests |
-| Production | `ibf-production` | Existing Production service at approved cutover only |
+| E2E | `ibf-e2e` | Isolated runner on localhost with disposable Redis and simulated external services |
+| Staging | `ibf-staging` | Separate Render service with internal Key Value. Check shared hours, resume for planned tests and suspend afterward. |
+| Production | `ibf-production` | Live Render service with Upstash. Deploy the approved revision manually. |
 
-For each target, retain the prior configuration for rollback. Follow [database role setup](#database-roles), match Auth to the database, and verify sign-in, storage and Redis isolation. Set payment details through Super Admin in that database. Use synthetic data outside Production. Stop on failure before switching another environment. Never share owner credentials with the running app.
+Before a change, retain the current configuration privately and verify that it can be restored. Retired pilot resources are unavailable for rollback. Follow [database role setup](#database-roles), match Auth to the database, and verify sign-in, storage and Redis isolation. Set payment details through Super Admin in that database. Use synthetic data outside Production. Stop on failure before switching another environment. Never share owner credentials with the running app.
 
 ### Neon Auth signup
 
@@ -32,7 +32,7 @@ Before activation, use an approved test inbox to verify signup, resend and succe
 - **Environment variables** live in the Render service settings. Never set `SKIP_ENV_VALIDATION` there: on Render it is ignored anyway (`RENDER=true`), and the server refuses to start if a required variable is missing.
 - **Release tag for Sentry**: taken from `RENDER_GIT_COMMIT`; the environment name from `NEXT_PUBLIC_SENTRY_ENVIRONMENT` (`staging` on Staging, `production` on Production).
 - **Search indexing**: crawling and indexing are disabled by default. To publish the marketing sitemap and allow indexing of public pages, set `SEO_INDEXING_ENABLED=true` on the intended Render production service and rebuild. Leave it unset on test and pilot services.
-- **E-mail**: Brevo's HTTPS API (Render Free blocks SMTP ports). Leave Staging credentials unset until sandbox and approved-recipient controls are verified. Neon Auth handles authentication mail separately. Customer e-mails are switched off for the pilot (`lib/config/features.ts`).
+- **E-mail**: Brevo's HTTPS API (Render Free blocks SMTP ports). Keep Staging delivery disabled until sandbox and approved-recipient controls are verified. Never substitute a Production key. Neon Auth handles authentication mail separately. Customer e-mails are switched off for the pilot (`lib/config/features.ts`).
 - **Scheduled jobs** (`lib/cron/schedules.ts`), called by cron-job.org with the header `Authorization: Bearer <CRON_SECRET>`:
   - `GET /api/cron/retry-invoice-archival`, daily **20:00 UTC** (01:30 IST);
   - `GET /api/cron/daily-notifications`, daily **03:30 UTC** (09:00 IST).
@@ -297,7 +297,7 @@ Configure the following 6 alert rules in the production Sentry project:
    - No Sentry cron monitor (the free Sentry plan includes one, used by the archival job). Watched instead by cron-job.org failure e-mails (schedule `30 3 * * *` UTC = 09:00 IST, in `lib/cron/schedules.ts`) and by `notifications-cron` errors in Sentry.
    - Trigger: failed call or execution error. A missed day is caught up by the next run (BUG-01): it also creates the missed days' overdue, due-soon, GST and 31 March reminders (up to 7 days back, never twice; reminders whose date has passed are dropped). The last finished day is stored in `platform_settings` key `daily_notifications_last_run`. E-mails explicitly rejected by the provider can be retried by the next run (up to 3 tries within 3 days). Once dispatch starts, a lost provider response or database acknowledgment can leave delivery unknown. These items are never automatically resent and their in-app notifications remain available. Check the provider's delivery history before manually resending.
 
-> **Note**: These alert rules are configured on launch day with the new Sentry account (checklist 3.9); uptime monitors with UptimeRobot (3.13).
+> Verify the intended rules in the existing Production Sentry project and review UptimeRobot separately ([release checklist, section 3](LAUNCH_CHECKLIST.md#3-check-existing-services)). Keep Staging events in their own project.
 
 ## Data requests: export and account closure (OPT-002a)
 
