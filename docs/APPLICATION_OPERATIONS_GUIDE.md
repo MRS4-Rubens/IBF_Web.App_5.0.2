@@ -57,8 +57,8 @@ The numbered references in source comments refer to these completed changes. Use
 - [ ] Check remaining shared Render hours, the target service and the intended revision. Resume only Staging. Confirm the service is running that revision before testing.
 - [ ] Use synthetic records, controlled inboxes and Staging credentials. Check signup, wrong or expired codes, resend, password reset, team invitations, admin access and separation of users' rate limits.
 - [ ] Check dashboard and invoice speed, bulk import, report export and account data export. Inspect memory use and browser CSP reports. Test form behaviour on a real phone.
-- [ ] **MONEY-01** — Reject a custom invoice format without `{FY}`. Accept `INV/{FY}/{SEQ:4}`.
-- [ ] **MONEY-02** — Editing a selected customer's GSTIN should clear the selection and retain the entered GSTIN on the finalized invoice.
+- [ ] **MONEY-01** — Reject `INV/{SEQ:4}` because its yearly counter lacks a financial year. Accept yearly formats with `{FY}` or `{FYYYY}`, and the monthly example `INV/{YY}{MM}/{SEQ:4}`.
+- [ ] **MONEY-02** — Select a saved customer and edit only the GSTIN. Confirm the customer stays linked and the preview and finalized invoice both show the GSTIN entered on the draft.
 - [ ] **MONEY-04** — Reject credit-note prefixes longer than six characters and check the number preview.
 - [ ] Finalize a synthetic invoice and credit note. Check archive status, private download from `ibf-staging`, printing and regeneration. Verify customer email and WhatsApp behaviour against the current feature flags.
 - [ ] Confirm that a normal user cannot open Super Admin pages. Verify that password reset revokes old sessions and team invitation acceptance requires a verified email. Test rate limits from separate networks.
