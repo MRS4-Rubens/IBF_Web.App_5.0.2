@@ -4,7 +4,7 @@
 
 Use this checklist for an existing installation. Record the date, operator, environment, commit and evidence for each release outside this file. An unchecked box is a check for the next release, not a request to recreate a service.
 
-> **Stop if the target is unclear.** Do not replace Production settings to test a change, flush Production Redis, reset an existing database or delete a provider account. For earlier planning assumptions see the [historical repository snapshot](https://github.com/MRS4-Rubens/BM_FixedApp_v7.1/tree/12a4b4fc827ca0f333eb1881bdff402b97ec48b3/docs).
+> **Stop if the target is unclear.** Do not replace Production settings to test a change, flush Production Redis, reset an existing database or delete a provider account.
 
 ## 1. Identify the environment
 
@@ -32,7 +32,7 @@ The numbered references in source comments refer to these completed changes. Use
 
 ## 3. Check existing services
 
-- [ ] Compare the target against the private infrastructure register. Confirm the app URL, Neon project, Auth origin, document bucket, Redis service and monitoring environment all agree.
+- [ ] Compare the target against the [service matrix](ENVIRONMENT_VARIABLES.md#environments). Confirm the app URL, Neon project, Auth origin, document bucket, Redis service and monitoring environment all agree.
 - [ ] Keep localhost disabled in Production Neon Auth. Verify the intended origin, signup codes and session revocation after password reset. Neon Auth handles authentication mail separately from Brevo.
 - [ ] Verify the target's Turnstile hostname and Cloudflare PDF credentials. Use approved test recipients for Staging mail. Keep external delivery disabled until the applicable controls are verified.
 - [ ] **3.9 Sentry.** Check the separate Staging and Production projects, environment labels, build settings and alert recipients. Check the Production archival monitor without recreating the retired Test environment.
@@ -41,13 +41,13 @@ The numbered references in source comments refer to these completed changes. Use
 
 ## 4. Prepare Development and isolated E2E
 
-- [ ] Follow the [environment table](../README.md#environment-variables) and [template](../.env.example). Start the Development Redis pair and proxy if needed. Keep the local files private.
+- [ ] Follow the [environment table](ENVIRONMENT_VARIABLES.md#variable-reference) and [template](../.env.example). Start the Development Redis pair and proxy if needed. Keep the local files private.
 - [ ] Run the applicable local checks. Follow the [isolated runner instructions](E2E_SETUP.md) for browser testing. The check called **E2E staging configuration** targets `ibf-e2e`, never the hosted Staging app.
 - [ ] Confirm the allowlist contains only the isolated database pair. Keep the shared and forbidden host lists populated. Legacy host entries are exclusions. Keep the signup verifier and direct migration credentials out of the running app.
 
 ## 5. Handle credentials
 
-- [ ] Use the matching Bitwarden environment folder. Keep owner, migration, application and backup access separate. Use the pooled application URL at runtime and direct migration access only for schema work.
+- [ ] Use the password manager entry for the selected environment. Keep owner, migration, application and backup access separate. Use the pooled application URL at runtime and direct migration access only for schema work.
 - [ ] Keep secrets out of Git, screenshots, logs and `NEXT_PUBLIC_*`. Rebuild after changing public build-time settings. Never bypass environment validation on Render.
 - [ ] If a credential is exposed, rotate it and update its consumers together. Verify the replacement and revoke the exposed value. Keep rollback material private.
 - [ ] Set the six payment fields through Super Admin in the intended database. Use synthetic payment details outside Production. Do not add payment environment variables.
@@ -100,7 +100,7 @@ Review response times, memory, shared runtime hours, recovery needs and provider
 
 ## 11. Operator reference
 
-Use the private credential map to find the exact vault entry. Keep private identifiers, connection strings and tokens there. Use [the environment table](../README.md#environment-variables) and [template](../.env.example) for the full contract. Never paste the template over a working file.
+Use the private credential inventory to locate the matching entry. Keep private identifiers, connection strings and tokens there. Use [the environment table](ENVIRONMENT_VARIABLES.md#variable-reference) and [template](../.env.example) for the full contract. Never paste the template over a working file.
 
 ### Choose the destination first
 
@@ -142,7 +142,7 @@ For a new cookie or cron secret use a password manager's cryptographically secur
 
 ### Everyday tasks and troubleshooting
 
-- **Start Development.** Follow [local setup](../README.md) first. For an existing installation start Docker Desktop, then `docker start ibf-dev-redis ibf-dev-rest`. In a dedicated PowerShell terminal set `$env:PROXY_PORT='18080'` and `$env:PROXY_TARGET='http://127.0.0.1:18079'` on separate lines. Run `node --import tsx scripts/ci/upstash-local-proxy.ts`. In another terminal run `pnpm dev`. Open http://localhost:3000. Stop both foreground processes with Ctrl+C and stop only your development pair with `docker stop ibf-dev-rest ibf-dev-redis` when finished.
+- **Start Development.** Follow [local setup](DEVELOPMENT.md#local-setup) first. For an existing installation start Docker Desktop, then `docker start ibf-dev-redis ibf-dev-rest`. In a dedicated PowerShell terminal set `$env:PROXY_PORT='18080'` and `$env:PROXY_TARGET='http://127.0.0.1:18079'` on separate lines. Run `node --import tsx scripts/ci/upstash-local-proxy.ts`. In another terminal run `pnpm dev`. Open http://localhost:3000. Stop both foreground processes with Ctrl+C and stop only your development pair with `docker stop ibf-dev-rest ibf-dev-redis` when finished.
 - **Check health.** /ping checks the web service. /health-db also tests PostgreSQL. The protected /api/health checks database and Redis using the correct environment's cron authorization. Anonymous rejection is expected. Never put a secret into a URL. If only Redis fails locally, check Docker, bridge port 18079, proxy port 18080 and token before replacing credentials.
 - **Change payment details.** Super Admin → Gateways & Settings → Edit Payment Details. Save UPI ID, payee name, bank, account holder, account number and IFSC. Reload and compare checkout privately. Missing or invalid database settings disable payments. No environment fallback exists.
 - **Missed scheduled work.** Compare cron-job.org history for both jobs with Render logs and the affected records. Confirm origin and authorization. The GitHub **Run cron job now** workflow uses repository secrets `CRON_APP_URL` and `CRON_SECRET`. Use it only for an approved retry after ruling out an active run.
@@ -153,7 +153,11 @@ For a new cookie or cron secret use a password manager's cryptographically secur
 
 **If something has just gone missing**, record when you last saw it, in IST and UTC. Pause affected writes through your incident process. Check Neon history immediately before the available window moves. Preserve the current state. Do not wait for the next scheduled dump or trigger a fresh backup thinking it will bring back a deleted item.
 
+**Recovery access.** Retrieve the backup encryption passphrase for the date of the archive from your private password manager. Keep each generation while dependent archives remain. A signed-in download needs no automation credentials.
+
 ### A. Is the automatic backup working?
+
+Open **Actions → Nightly database backup** and [IDrive e2](https://console.idrivee2.com/buckets) in Singapore-2. Record the run link, date, exact filename, size and result privately. Investigate a missing file, unusual size or a last good copy older than a day. Practise the isolated restore quarterly and after major backup changes.
 
 1. In the repository open **Actions → Nightly database backup**. Select the latest **scheduled** run on `main`. The schedule is 21:00 UTC, or 02:30 **the following morning** in India. Checking at 11 am is fine. Scheduling can be delayed. A successful manual run proves a different trigger.
 2. Open the job. Confirm that the configuration, dump, encryption check, upload and pruning steps actually ran and succeeded. A skipped job, green CI build or uptime check is insufficient. In **Upload**, note the exact filename after `Uploaded`. The timestamp is UTC at upload time, not the exact database snapshot time.

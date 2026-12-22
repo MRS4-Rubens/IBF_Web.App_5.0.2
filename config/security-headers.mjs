@@ -4,7 +4,7 @@
  * Plain ESM + JSDoc because Next loads next.config.mjs with Node (no TypeScript transpilation).
  */
 
-/** Flip to 'enforce' in a dedicated PR after Sentry shows no unexpected violations (see ARCHITECTURE.md). */
+/** Flip to 'enforce' in a dedicated PR after Sentry shows no unexpected violations (see docs/ARCHITECTURE.md). */
 export const CSP_MODE = 'report-only';
 
 const HSTS_VALUE = 'max-age=63072000; includeSubDomains; preload';
@@ -141,4 +141,3 @@ export function buildSecurityHeaderRules(options, mode = CSP_MODE) {
     })),
   ];
 }
-

@@ -8,7 +8,7 @@
 
 ## Environment rollout
 
-Production auto-deploy stays **off** for this installation. Merging does not deploy the Production web service. GitHub workflows may still run. Use the [operations guide](APPLICATION_OPERATIONS_GUIDE.md) for the existing installation. Use the [environment table](../README.md#environment-variables) for current requirements.
+Production auto-deploy stays **off** for this installation. Merging does not deploy the Production web service. GitHub workflows may still run. Use the [operations guide](APPLICATION_OPERATIONS_GUIDE.md) for the existing installation. Use the [environment table](ENVIRONMENT_VARIABLES.md#variable-reference) for current requirements.
 
 Prepare credentials first, then configure and verify one environment at a time. Use the existing targets below. Verify the actual project, branch and bucket before changing anything.
 
@@ -111,7 +111,7 @@ Use GitHub → Actions → **Production DB migration (manual)** only for an auth
 
 ## Environment variables
 
-The authoritative reference for every configuration variable is the table in [`README.md`](../README.md#environment-variables), which documents all variables in `.env.example`, their group, production requirement, and missing-variable behavior.
+The authoritative reference for every configuration variable is the table in [the environment guide](ENVIRONMENT_VARIABLES.md#variable-reference), which documents all variables in `.env.example`, their group, production requirement, and missing-variable behavior.
 
 Key deployment requirements:
 - **Production variables**: use only Production values in the Production Render service. `NEXT_PUBLIC_APP_URL` is the Render address (`https://<name>.onrender.com`) and `NEXT_PUBLIC_SUPPORT_EMAIL` is required.

@@ -1,7 +1,7 @@
 import { getIndianFinancialYearForDate } from './financial-year';
 import { parseIsoDateToIstDate } from './ist-date';
 
-export const INVOICE_BACKDATE_WINDOW_DAYS = 30; // documented policy constant — see ARCHITECTURE.md
+export const INVOICE_BACKDATE_WINDOW_DAYS = 30; // documented policy constant — see docs/ARCHITECTURE.md
 
 export type InvoiceDateRejection =
   | 'INVOICE_DATE_INVALID'
