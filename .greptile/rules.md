@@ -5,7 +5,7 @@
 Explain the impact on a shop owner and suggest the smallest safe fix in plain English.
 Prioritize financial errors, lost records, unauthorized access, data leaks and broken
 workflows. Respect the small pilot's cost limits and the provider decisions in
-[the launch checklist](../docs/LAUNCH_CHECKLIST.md). Flag a concrete safety or
+[the application operations guide](../docs/APPLICATION_OPERATIONS_GUIDE.md). Flag a concrete safety or
 correctness issue before proposing a new service or extra infrastructure.
 
 ## Protect financial records and business boundaries

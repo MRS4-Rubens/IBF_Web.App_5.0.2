@@ -3,7 +3,7 @@ import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-// LAUNCH-L5 (docs/LAUNCH_CHECKLIST.md 2.7, 2.8): guards on the backup and E2E workflows.
+// LAUNCH-L5 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.7, 2.8): guards on the backup and E2E workflows.
 
 const read = (file: string) => fs.readFileSync(path.resolve(process.cwd(), file), 'utf8');
 

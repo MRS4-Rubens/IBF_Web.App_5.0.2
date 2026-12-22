@@ -1,4 +1,13 @@
-# GST Compliance Notes — Bill Matrix
+# GST Compliance Notes — Invoice BizFolio
+
+This is a map of application behaviour, not a filing opinion. Compare the relevant return period with the [GST portal GSTR-1 instructions](https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm) before filing. Preserve historical rules when requirements change.
+
+## Calculation and reconciliation
+
+1. Check the seller snapshot, recipient registration, invoice date and place of supply. See [place of supply checks](../lib/invoices/place-of-supply.ts). The software cannot determine every exception from an address alone.
+2. [Calculation](../lib/gst/calculate.ts) uses integer paise, quantity in thousandths and rates in basis points. Quantity times price uses half-up rounding. Check discounts against the taxable base. For split tax the engine rounds the central component and uses the same amount for the state or territory component. For integrated tax it rounds the full amount. These can differ by a paisa. Compare line totals before document round-off.
+3. Verify the document series and financial year, including the 31 March to 1 April transition. [Numbering tests](../tests/unit/invoice-number-format.test.ts) cover the format. Check the 16-character ceiling and uniqueness against the applicable version of Rule 46 ([CBIC reference edition](https://cbic-gst.gov.in/pdf/01042019-CGST-Rules-2017-Part-A-Rules.pdf#page=51)).
+4. Reconcile issued invoices and eligible credit notes against the return period. Check registered recipients separately from unregistered supplies. Compare taxable value and each tax column with the exported workbook. Do not change finalized documents to force a match. Investigate differences before filing.
 
 ## GSTR-1 Outward Supply Classifications
 
@@ -10,15 +19,12 @@
   - Invoices dated **on or before 2024-07-31**: an inter-State invoice to an unregistered recipient is classified as **B2CL (Table 5)** if and only if its grand total exceeds **Rs 2,50,000** (25,000,000 paise).
   - Invoices dated **on or after 2024-08-01**: an inter-State invoice to an unregistered recipient is classified as **B2CL (Table 5)** if and only if its grand total exceeds **Rs 1,00,000** (10,000,000 paise).
   - All other outward supplies to unregistered recipients (intra-State at any value, and inter-State below or equal to the threshold in force on the invoice date) are classified as **B2CS (Table 7)**.
-- **Invoice-date policy:** The threshold is evaluated strictly using the **original invoice date** (`invoices.invoice_date`), not the date on which the return is filed, not the financial year, and not the credit-note issue date. This preserves historical accuracy for past periods and amended returns.
+- **Application invoice-date policy:** The threshold is evaluated strictly using the **original invoice date** (`invoices.invoice_date`), not the date on which the return is filed, not the financial year, and not the credit-note issue date. Compare amendments and late filings with the applicable portal period before submission.
 
 ### 2. Credit and Debit Notes to Unregistered Recipients (CDNUR vs B2CS)
 
-- **GST portal schema:**
-  - Table 9B of GSTR-1 contains two schedules: **CDNR** (credit/debit notes to registered persons, reported with the recipient's GSTIN) and **CDNUR** (credit/debit notes to unregistered persons, reported invoice-wise).
-  - Under GSTR-1 filing instructions, CDNUR reports **only** those credit and debit notes that were issued against **B2CL** invoices.
-  - Credit and debit notes issued against **B2CS** invoices are **not** reported invoice-wise in Table 9B; instead, their taxable and tax values are **netted directly out of the outward supplies reported in Table 7 (B2CS)** for the corresponding Place of Supply and GST tax rate.
-- **Bill Matrix implementation:**
+- **Scope.** The following describes ordinary domestic credit notes supported by this report. Export, special supply and debit note treatment require separate review.
+- **Invoice BizFolio implementation:**
   - `lib/actions/reports/get-gstr1-data.ts` inspects each credit note to an unregistered recipient and looks up the original invoice (`original_invoice_id` via the API-004 link).
   - If the original invoice was an inter-State invoice whose grand total strictly exceeded the B2CL threshold **in force on that original invoice's date**, the credit note is emitted into the **`cdnur`** sheet (Table 9B CDNUR) with the original invoice number and date.
   - Otherwise, the credit note is netted out of the aggregated `b2cs` bucket matching the Place of Supply and tax rate.
@@ -67,3 +73,8 @@
   - **Reports & Excel Exports:** Use neutral `'SGST/UTGST'` column headers and summary titles to correctly aggregate records across diverse state and UT profiles.
 
 
+
+
+## Regression checklist
+
+For each threshold date test one paisa below, exactly equal and one paisa above. Equality stays in the small category for an otherwise eligible unregistered interstate invoice. Also check an intrastate transaction, a registered buyer, an original invoice across the date change, a voided note and a territory label. Run the linked unit and integration tests and compare the exported sheets with the portal for the filing period. Record any difference before changing code.

@@ -30,7 +30,7 @@ Before any browser starts, `assertSafeTarget` (`e2e/support/env.ts`) refuses to 
 - **Database hosts**: the pooled and the direct test database hosts are in `E2E_DB_HOST_ALLOWLIST` and not in `E2E_FORBIDDEN_DB_HOSTS` (the production Neon hosts).
 - **Rate-limit reset**: keys are deleted only when `E2E_UPSTASH_ALLOW_FLUSH` is on and the Redis host is in `E2E_UPSTASH_HOST_ALLOWLIST` (CI: `localhost`), and only the auth rate-limit keys.
 
-Secrets, variables and the full list are in [`docs/e2e-staging-setup.md`](../docs/e2e-staging-setup.md).
+Secrets, variables and the full list are in [`docs/E2E_SETUP.md`](../docs/E2E_SETUP.md).
 
 ## Directory Structure
 
@@ -76,7 +76,7 @@ e2e/
 ## Running the Tests
 
 ### Running locally
-Start the app on your PC against the **test** database and a local Redis, and set the `E2E_*` variables first: the exact steps are in [`docs/e2e-staging-setup.md`](../docs/e2e-staging-setup.md) section 4. Then:
+Start the app on your PC against the **test** database and a local Redis, and set the `E2E_*` variables first: the exact steps are in [`docs/E2E_SETUP.md`](../docs/E2E_SETUP.md) section 4. Then:
 
 ```bash
 # Run full E2E suite headlessly

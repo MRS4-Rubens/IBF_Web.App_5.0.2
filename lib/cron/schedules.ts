@@ -1,6 +1,6 @@
 /**
  * LAUNCH-L2: the single source of truth for the scheduled jobs.
- * On Render they are triggered by cron-job.org (docs/LAUNCH_CHECKLIST.md 3.12) with
+ * On Render they are triggered by cron-job.org (docs/APPLICATION_OPERATIONS_GUIDE.md 3.12) with
  * `Authorization: Bearer <CRON_SECRET>`; times are UTC. A unit test pins the archival Sentry monitor to this list.
  */
 export const CRON_JOBS = {

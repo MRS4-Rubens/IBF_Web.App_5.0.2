@@ -175,7 +175,8 @@ For Development, set `UPSTASH_REDIS_REST_URL=http://127.0.0.1:18080` and use tha
 | `E2E_BASE_URL` | Tests: E2E | No | No | Address of the app under test: `http://localhost:3000` (the PR built and started on the CI runner). | Required: the suite refuses to start (env validation in `e2e/support/env.ts`). |
 | `E2E_CONFIRM_STAGING` | Tests: E2E | No | No | Affirmative safety string (`yes-this-is-not-production`) required before running E2E. | E2E suite aborts immediately if absent or invalid. |
 | `E2E_FORBIDDEN_HOSTS` | Tests: E2E | No | No | Comma-separated deny list of production hostnames to prevent targeting production. | E2E suite aborts if target matches any forbidden host. |
-| `E2E_DATABASE_URL` | Tests: E2E | No | No | Database connection string for the dedicated E2E database (used for verification queries). | Required: the suite refuses to start. |
+| `E2E_DATABASE_URL` | Tests: E2E | No | No | Pooled application connection for the isolated E2E database. Keep the verifier password separate. | Required: the suite refuses to start. |
+| `E2E_NEON_AUTH_BASE_URL` | Tests: E2E | No | No | The workflow checks the GitHub secret `IBF_E2E_NEON_AUTH_BASE_URL` under this name. The isolated app receives the same endpoint as `NEON_AUTH_BASE_URL`. | Missing configuration blocks the CI run. The Auth endpoint must match the isolated database. |
 | `E2E_DB_HOST_ALLOWLIST` | Tests: E2E | No | No | Only the pooled and direct ibf-e2e hosts, supplied by GitHub variable `IBF_E2E_DB_HOST_ALLOWLIST`. | Required. The suite rejects unlisted hosts. |
 | `E2E_SHARED_DB_HOSTS` | Tests: E2E | No | No | Comma-separated pooled and direct hosts for current Staging and legacy Test. | Required. Isolated preflight rejects an empty list or a matching database endpoint. |
 | `E2E_FORBIDDEN_DB_HOSTS` | Tests: E2E | No | No | Comma-separated pooled and direct hosts for current and legacy Production and Staging/Test. | Required. The suite rejects matching hosts even if allowed elsewhere. |
@@ -250,7 +251,7 @@ Operational procedures in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md):
 - [Monitoring & Alerting](docs/DEPLOYMENT.md#monitoring--alerting-opt-001): UptimeRobot checks, request ID correlation, and Sentry production alert rules.
 - [Data Requests & Account Closure](docs/DEPLOYMENT.md#data-requests-export-and-account-closure-opt-002a): DPDP self-serve JSON export, owner verification, account closure workflow, and statutory 8-year record retention under Section 36 of the CGST Act.
 - [Backup & Restore](docs/DEPLOYMENT.md#backup-and-restore-opt-002): Neon's 6-hour history, the nightly encrypted dump (7 daily + 4 weekly), the quarterly restore drill, and honest recovery targets.
-- *Launch-Day Note*: All external provider accounts (Neon, Render, Upstash, IDrive e2, Brevo, Sentry, Cloudflare Browser Rendering, cron-job.org, UptimeRobot) are created fresh on launch day; nothing from development is reused.
+- Use the existing approved provider accounts. Keep credentials separate by environment. Check shared Render hours before resuming Staging for planned tests, then suspend it again. Production stays on its own service.
 
 ## Documentation Map
 
@@ -258,13 +259,13 @@ Operational procedures in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md):
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Production delivery pipeline, database integrity guards, monitoring & alerting, data rights runbooks, and disaster recovery.
 - [docs/TESTING.md](docs/TESTING.md): Testing strategy, Unit / PGlite / Real-Postgres suites, concurrency test harness, and guard test catalog.
 - [docs/GST_COMPLIANCE_NOTES.md](docs/GST_COMPLIANCE_NOTES.md): Indian GST statutory compliance logic (B2CL/B2CS turnover thresholds, CDNUR return netting, UTGST rules).
-- [docs/STATUTORY_ARCHIVAL_BLUEPRINT.md](docs/STATUTORY_ARCHIVAL_BLUEPRINT.md): Long-term legal retention architecture and planned 8-year financial year archival design.
-- [docs/e2e-staging-setup.md](docs/e2e-staging-setup.md): Playwright E2E set-up: the PR built and started on the CI runner, the test database, secrets and safety guards.
-- [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md): Launch decisions, account set-up for test and production, environment variables, go-live tests and the switch.
+- [docs/proposals/LONG_TERM_DATA_RETENTION.md](docs/proposals/LONG_TERM_DATA_RETENTION.md): Future design only. No approved deletion schedule.
+- [docs/E2E_SETUP.md](docs/E2E_SETUP.md): Playwright E2E set-up: the PR built and started on the CI runner, the test database, secrets and safety guards.
+- [docs/APPLICATION_OPERATIONS_GUIDE.md](docs/APPLICATION_OPERATIONS_GUIDE.md): Environment inventory, Staging checks, manual releases, backup verification and ongoing maintenance.
 - [docs/security/dependencies.md](docs/security/dependencies.md): Dependency security policy, `@neon/auth` pinning, server component cookie patch, and CI audit gate.
 - [e2e/README.md](e2e/README.md): Playwright end-to-end test suite structure, Page Object Models, test execution modes, and safety models.
 
-> **Note on Historical Records**: Files located in `docs/reports/` and `docs/BM_FinApp_v1.1_Production-Readiness Audit.md` are archived milestone completion reports and audit baselines. They are preserved for historical auditability and are not actively maintained.
+> The two [historical test reports](docs/reports/) record a past milestone. Use the current testing guide for commands.
 
 ## Dependencies & Security
 

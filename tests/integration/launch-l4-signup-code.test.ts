@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// LAUNCH-L4 (docs/LAUNCH_CHECKLIST.md 2.3): sign-up e-mail confirmation by 6-digit code.
+// LAUNCH-L4 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.3): sign-up e-mail confirmation by 6-digit code.
 
 const state = vi.hoisted(() => ({
   counts: new Map<string, number>(),

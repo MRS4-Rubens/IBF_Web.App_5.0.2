@@ -1,6 +1,6 @@
 name: Run cron job now (manual)
 
-# LAUNCH-L2 fallback: cron-job.org normally triggers these jobs (docs/LAUNCH_CHECKLIST.md 3.12).
+# LAUNCH-L2 fallback: cron-job.org normally triggers these jobs (docs/APPLICATION_OPERATIONS_GUIDE.md 3.12).
 # Use this button only if cron-job.org is down or a run must be repeated. Manual only, never scheduled,
 # so it can't double the normal runs. Running a job twice is safe (archival leases, notification de-duplication).
 on:

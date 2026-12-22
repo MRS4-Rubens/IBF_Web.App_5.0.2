@@ -5,7 +5,7 @@ import { PRIVATE_PATH_PREFIXES, siteOrigin } from '@/lib/seo/routes';
 
 describe('FE-006: app/robots.ts and app/sitemap.ts metadata routes', () => {
   beforeEach(() => {
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://bizfolio-test.onrender.com');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://ibf-staging.example.test');
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('RENDER', 'true');
     vi.stubEnv('SEO_INDEXING_ENABLED', undefined);
@@ -72,7 +72,7 @@ describe('FE-006: app/robots.ts and app/sitemap.ts metadata routes', () => {
     it('lists only public pages on the configured Render origin after opt-in', () => {
       vi.stubEnv('SEO_INDEXING_ENABLED', 'true');
       const origin = siteOrigin();
-      expect(origin).toBe('https://bizfolio-test.onrender.com');
+      expect(origin).toBe('https://ibf-staging.example.test');
       const result = sitemap();
 
       expect(result).toHaveLength(3);

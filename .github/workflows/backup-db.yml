@@ -1,16 +1,16 @@
 name: Nightly database backup
 
-# LAUNCH-L5 (docs/LAUNCH_CHECKLIST.md 2.7): encrypted pg_dump of public and drizzle (Auth uses Neon history) to the private
+# LAUNCH-L5 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.7): encrypted pg_dump of public and drizzle (Auth uses Neon history) to the private
 # IDrive e2 bucket `ibf-production-backups`. Keeps the newest 7 daily + 4 weekly (Sunday) copies.
 #
-# Off until launch: runs only when the repository VARIABLE `BACKUPS_ENABLED` is `true`. Once enabled, a missing
+# Scheduled job runs only when the repository VARIABLE `BACKUPS_ENABLED` is `true`. Once enabled, a missing
 # secret FAILS the run (a silent skip would hide that backups stopped).
 #
 # Configure the PRODUCTION_BACKUP_* secrets in the production-backups environment restricted to main.
 # Keep the encryption passphrase in the password manager so existing archives can still be opened.
 # Variable: BACKUP_S3_BUCKET (required, checked before dumping).
 #
-# Restore (drill every 3 months, into a Neon branch of the TEST project, never over production):
+# Restore (drill every 3 months, in a private isolated database, never over production):
 #   aws s3 cp --endpoint-url "$ENDPOINT" s3://ibf-production-backups/daily/<file>.dump.gpg .
 #   gpg --pinentry-mode loopback --decrypt --output db.dump <file>.dump.gpg   # asks for the passphrase (no --batch)
 #   Follow docs/DEPLOYMENT.md Restore step 3 to install pg_trgm and skip duplicate public schema creation.
