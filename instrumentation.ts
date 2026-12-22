@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { resolveSentryRuntimeConfig } from './lib/observability/sentry-config';
 import { sentryRedactionHooks } from './lib/observability/sentry-redaction';
 
-// ARCH-005: config entry point; allowed to read process.env directly (see ARCHITECTURE.md).
+// ARCH-005: config entry point; allowed to read process.env directly (see docs/ARCHITECTURE.md).
 function initSentry(runtime: 'nodejs' | 'edge'): void {
   const config = resolveSentryRuntimeConfig(process.env, runtime);
 

@@ -1,6 +1,14 @@
-# Bill Matrix — Architecture & Folder Conventions
+# Invoice BizFolio — Architecture & Folder Conventions
 
-This document defines where code lives in this project. Every future feature should fit one of the categories below without needing a new top-level folder. If you're an AI coding agent working on a future phase, follow this document — don't invent a new convention.
+[Service matrix](ENVIRONMENT_VARIABLES.md#environments) · [Deployment](DEPLOYMENT.md) · [Recovery](APPLICATION_OPERATIONS_GUIDE.md) · [Testing](TESTING.md)
+
+## Service boundaries
+
+Each environment has its own Neon project and matching private IDrive document bucket. Check the project even when the branch is named `production`. The app connects through the pooled application role. Schema changes use a separate direct migration connection. Reserve owner access for administration. Neon Auth manages sign-in. Brevo handles application mail. The Super Admin panel stores payment instructions in the environment database.
+
+Render runs Production and on-demand Staging. Production uses Upstash REST, Staging uses authenticated internal Render Key Value, and local runners use disposable or local Redis proxies. Turnstile protects hosted login and Cloudflare renders hosted PDFs. Sentry reports errors. UptimeRobot checks reachability. The scheduler calls Production jobs separately, so verify completion after an HTTP 202.
+
+GitHub Actions exports the public and drizzle schemas with the backup role into a separate encrypted archive bucket. Neon history protects managed authentication within its available window. Production document versions support file recovery within the original bucket. Losing the entire bucket can lose original files.
 
 ## Core principle: Server Actions first, Route Handlers only for true external HTTP
 
@@ -39,7 +47,7 @@ This app uses Next.js Server Actions as the default way pages talk to the backen
 | `lib/security/signature-image.ts` | Pure server-side authorised signature PNG validation (8-byte PNG header, RGBA colour type 6, exact 3:1 ratio, 300-1500px width). | SIG-A |
 | `lib/excel/` | ExcelJS-based export logic for the monthly ITR/GST export. Populates Sales Register and GSTR-1 CDNR sheets with finalized credit notes. | Phase 15 & Phase 12 |
 | `lib/email/` | Mailer backed by the Brevo HTTPS API (`lib/email/mailer.ts`; Render Free blocks SMTP ports) and email templates (`lib/email/templates/`). Customer e-mails (invoices, reminders) are switched off for the pilot (`CUSTOMER_EMAILS_ENABLED` in `lib/config/features.ts`). Note that email attachments always come from Phase 11's archived PDF (never generated fresh). This makes the archival step in Phase 11 a hard dependency for emailing invoices. | Phase 16 |
-| `lib/rate-limit/` | Upstash Redis-based rate limiting, applied to sensitive Server Actions and export routes. | Phase 17 |
+| `lib/rate-limit/` | Redis rate limiting via the environment-specific adapter, applied to sensitive Server Actions and export routes. | Phase 17 |
 | `lib/money.ts` | Shared money utilities: paise↔rupee conversion (rupeesToPaise, paiseToRupees) and Indian currency formatting (formatPaiseAsInr). All monetary amounts in this app are stored as integer paise — this file is the single source of truth for converting between storage and display. Used by product pricing (Phase 7) and will be used by the GST tax engine and invoice line items (Phase 8+). | Phase 7 |
 | `lib/observability/` | Observability utilities: request context via `AsyncLocalStorage` (`request-context.ts`), shallow health probe (`health.ts`), Sentry runtime config (`sentry-config.ts`), and PII/data redaction (`sentry-redaction.ts`). | Phase 18 / Phase 4 (OPT-001) |
 | `lib/pagination/` | Keyset (seek) pagination cursor encoding/decoding and validation (`keyset.ts`). | Phase 4 (PERF-001) |
@@ -126,15 +134,15 @@ Archival of finalized invoices and credit notes executes reliably on serverless 
 - **Batch Sweep Cron:** `/api/cron/retry-invoice-archival` operates with `maxDuration = 300`, concurrency 2, and a soft deadline (200s). It processes pending/failed invoices and credit notes sequentially in chronological order using `FOR UPDATE SKIP LOCKED`.
 - **Sentry Observability:** Emits structured alerts when any document reaches 5 failed attempts (`scope: 'archival-exhausted'`) and when a sweep identifies an exhausted backlog (`scope: 'archival-exhausted-summary'`), transmitting only IDs and attempt counts with zero PII or vendor tokens.
 - **In-Process Static HTML Rendering (ARCH-PDF):** Archival HTML is rendered in-process via `buildArchivalHtml` (`react-dom/server.edge`'s `renderToStaticMarkup`); no public or internal render routes or tokens exist. The generated HTML embeds a statically compiled print stylesheet (`lib/pdf/print-stylesheet.generated.ts`, built via `pnpm print-css:build`), eliminating dynamic runtime reads. `app/globals.css` excludes `docs/`, `tests/`, `e2e/`, `scripts/`, `drizzle/` and all `*.md` from Tailwind source detection so prose and test files can never alter shipped or archival CSS.
-- Future proposal only — [Long-term data retention](docs/proposals/LONG_TERM_DATA_RETENTION.md). No automatic year-end purge is implemented.
+- Future proposal only — [Long-term data retention](proposals/LONG_TERM_DATA_RETENTION.md). No automatic year-end purge is implemented.
 
 ## Why this structure
 
-The [test reports](docs/reports/) preserve historical results. For current procedures see the [operations guide](docs/APPLICATION_OPERATIONS_GUIDE.md).
+The [test reports](reports/) preserve historical results. For current procedures see the [operations guide](APPLICATION_OPERATIONS_GUIDE.md).
 
 ## Rate Limiting Policy (established Phase 17, hardened SEC-005)
 
-Rate limiting is governed by Upstash Redis and provides centralized, multi-tier protection against denial-of-service, abuse, and brute-force attacks across server actions and route handlers.
+Server Actions and route handlers use the Redis adapter in `lib/rate-limit/upstash.ts`. Production connects through Upstash REST. Staging uses the authenticated internal connection and the script compatibility layer in `lib/rate-limit/redis-script-compat.ts`. Never substitute Production credentials when a test connection fails.
 
 ### 1. Default Action Limiter
 Every authenticated Server Action (`createAuthenticatedAction`) is automatically protected by a default rate limiter unless explicitly overridden:
@@ -310,7 +318,7 @@ To prevent duplicate or gapped statutory sequence numbers (CGST Rule 46/53), rac
 - **Lock-Order Conformance**: Email and reminder transactions acquire locks exclusively on the invoice row (`invoices FOR UPDATE`). They introduce no new lock tiers and never acquire subsequent-tier locks (no `credit_notes`, `payments`, or `businesses FOR UPDATE`).
 - **Separation of Semantics**: Document delivery and payment follow-ups are tracked distinctly. Invoice deliveries mutate only `emailed_at` and `email_send_count`. Payment reminders mutate only `last_reminder_at` and `reminder_count`.
 - **Layered Abuse Controls**:
-  - Per-user burst protection via Upstash Redis (`emailBurstLimiter`: 5 req/min) partitioned under distinct action key prefixes (`email-invoice` vs `payment-reminder`).
+  - Per-user burst protection via the Redis adapter (`emailBurstLimiter`: 5 req/min) partitioned under distinct action key prefixes (`email-invoice` vs `payment-reminder`).
   - Per-invoice cooldowns enforced authoritatively in Postgres: 60 seconds anti-double-click guard for invoice delivery, 24 hours cooldown for payment reminders.
   - Per-business daily cap (`emailDailyCapLimiter`: 50 emails/day combined across deliveries and reminders) evaluated with a `fail-closed` outage policy.
   - Sender identity verification: non-paid tiers (trial and free) strictly require `emailVerified === true` on the authenticated session. Suspended accounts cannot send customer emails.
@@ -430,7 +438,7 @@ To prevent duplicate or gapped statutory sequence numbers (CGST Rule 46/53), rac
 
 - **GSTIN Squatting Prevention & Error Mapping**:
   - Uniqueness is guaranteed by PostgreSQL constraint `businesses_gstin_unique` on `businesses.gstin`.
-  - When a unique violation (`23505`) occurs on `businesses_gstin_unique` during either onboarding or profile edit, `isGstinUniqueViolation` maps the raw database error to `ActionError` with code `GSTIN_ALREADY_REGISTERED` and a field error on `gstin`: *"This GSTIN is already registered on Bill Matrix. If you own it, contact support with proof of ownership."*
+  - When a unique violation (`23505`) occurs on `businesses_gstin_unique` during either onboarding or profile edit, `isGstinUniqueViolation` maps the raw database error to `ActionError` with code `GSTIN_ALREADY_REGISTERED` and a field error on `gstin`: *"This GSTIN is already registered on Invoice BizFolio. If you own it, contact support with proof of ownership."*
   - The action rejects duplicate registration without exposing internal tenant IDs or allowing unauthenticated GSTIN enumeration.
 - **Idempotent First-Time Setup**:
   - `saveBusinessProfileInTransaction` locks the authenticated user's row (`users ... FOR UPDATE`) before resolving `user.business_id`.
@@ -521,7 +529,7 @@ All file uploads (payment screenshots, business logos, user feedback attachments
 ## State-column domains (DB-004)
 
 - **Single Source of Truth**: All closed-set domain strings (subscription plans, subscription statuses, invoice templates, record lifecycle statuses, subscription request statuses, billing cycles, and payment methods) are defined as `as const` tuples and type guards in `lib/db/domain-values.ts`.
-- **Derivation Hierarchy**: 
+- **Derivation Hierarchy**:
   1. `lib/db/domain-values.ts`: Pure constants and TypeScript string unions.
   2. `lib/db/schema/*`: Schema columns narrowed with `text(...).$type<DomainType>()` and bound to database `CHECK (col IN (...))` constraints using `inList()` from `lib/db/schema/_check-helpers.ts`.
   3. `lib/validations/*`: Zod enums constructed directly via `z.enum(TUPLE)`.
@@ -692,13 +700,13 @@ When a new database constraint requires user-friendly UI mapping:
 - **Layout Error Scope Limitation (Next.js App Router Invariant)**:
   - A segment's `error.tsx` catches errors thrown by that segment's *children* (page components and nested route subtrees). It does NOT catch errors thrown inside the same segment's `layout.tsx`. Any unhandled failure in `(app)/layout.tsx` or `(admin)/layout.tsx` bubbles up to the root `global-error.tsx`.
 - **Zero Information Leakage in Error UI**:
-  - Error views ([components/app/route-error-view.tsx](components/app/route-error-view.tsx)) NEVER display raw `error.message` or `error.stack` to users. Only user-safe, static copy is rendered alongside the opaque `error.digest` reference hash.
+  - Error views ([components/app/route-error-view.tsx](../components/app/route-error-view.tsx)) NEVER display raw `error.message` or `error.stack` to users. Only user-safe, static copy is rendered alongside the opaque `error.digest` reference hash.
   - Sentry reporting executes automatically via `Sentry.captureException(error, { tags: { error_boundary: scope, digest: error.digest } })` in a `useEffect` hook without causing re-render loops.
   - Server Component retry uses `startTransition(() => { router.refresh(); reset(); })` to trigger a server-side data re-fetch rather than merely unmounting the client boundary.
 - **Loading Skeleton Inheritance Rule**:
   - In Next.js App Router, `loading.tsx` wraps its route segment AND all nested descendant routes in a Suspense boundary.
   - *Mandatory Nested Overrides*: Any new nested route created under list segments (`invoices/`, `customers/`, `products/`) that renders a form or detail view MUST supply its own shape-correct `loading.tsx` (e.g. `invoices/new/loading.tsx` with `FormPageSkeleton`, `invoices/[id]/loading.tsx` with `DetailPageSkeleton`). Without this, the parent's table list skeleton will flash during navigation to forms and detail screens.
-- **Deterministic Accessible Skeletons ([components/app/skeletons/page-skeletons.tsx](components/app/skeletons/page-skeletons.tsx))**:
+- **Deterministic Accessible Skeletons ([components/app/skeletons/page-skeletons.tsx](../components/app/skeletons/page-skeletons.tsx))**:
   - Skeletons are pure Server Components with zero database, authentication, or server action dependencies.
   - Strictly deterministic static arrays (no `Math.random`, `Date.now`, or `new Date()`) to eliminate hydration mismatches.
   - Built to WCAG 2.2 AA accessibility standards: wrapping shells use `role="status"`, `aria-busy="true"`, `aria-live="polite"`, and `<span className="sr-only">` announcements.
@@ -771,18 +779,19 @@ When a new database constraint requires user-friendly UI mapping:
 
 ## Testing strategy (TEST-002)
 
-Bill Matrix separates integration testing into two complementary layers:
+Invoice BizFolio separates integration testing into two complementary layers:
 - **PGlite (`pnpm test:integration`)**: In-memory single-connection PostgreSQL WebAssembly for rapid verification of relational schema constraints, tenant IDOR boundaries, statutory business logic, and database trigger behavior without external infrastructure.
 - **Real-Postgres (`pnpm test:realdb`)**: Multi-connection TCP PostgreSQL test suites running against a Docker service container (`docker-compose.test.yml`) or disposable Neon branch. Exercises real row-level lock contention (`SELECT ... FOR UPDATE`), sequence counter gaplessness under injected rollbacks, parallel invoice/claim/quota race invariants, and URL safety guards.
-- Comprehensive details on test runner configuration, Docker setup, safety guards, and the concurrency matrix are maintained in [`docs/TESTING.md`](docs/TESTING.md).
+- Comprehensive details on test runner configuration, Docker setup, safety guards, and the concurrency matrix are maintained in [`docs/TESTING.md`](TESTING.md).
 
 
 ## End-to-end testing (TEST-003)
 
-Bill Matrix maintains an automated end-to-end regression and compliance suite using Playwright (`@playwright/test` ^1.64) executed against the pull request built and started on the GitHub runner (`next start`, `http://localhost:3000`), connected to the **test** Neon project and a local Redis. Cloudflare and Brevo get fake keys, so no real PDF or e-mail is sent. Setup: `docs/E2E_SETUP.md`; overview: `e2e/README.md`.
+Invoice BizFolio maintains an automated end-to-end regression and compliance suite using Playwright (`@playwright/test` ^1.64) executed against the pull request built and started on the GitHub runner (`next start`, `http://localhost:3000`), connected to the **ibf-e2e** Neon project and a local Redis. CI omits live Cloudflare and Brevo credentials. Setup: `docs/E2E_SETUP.md`; overview: `e2e/README.md`.
 
 - **Non-Negotiable Safety Guardrails**:
   The suite enforces fail-closed safety pre-checks (`assertSafeTarget`) executed prior to launching browsers:
+  - Reject shared endpoints listed in `E2E_SHARED_DB_HOSTS`. Keep the isolated allowlist separate from Development, Staging and Production.
   - Requires `E2E_CONFIRM_STAGING="yes-this-is-not-production"`.
   - Aborts if the app host is in `E2E_FORBIDDEN_HOSTS` (the production address), or if the pooled or direct database host is in `E2E_FORBIDDEN_DB_HOSTS` (production Neon) or missing from `E2E_DB_HOST_ALLOWLIST` (test Neon).
   - Cleans only the auth rate-limit keys (`@upstash/ratelimit:auth…`), and only when `E2E_UPSTASH_ALLOW_FLUSH` is on and the Redis host is in `E2E_UPSTASH_HOST_ALLOWLIST` (CI: the local Redis on the runner).
@@ -798,9 +807,9 @@ Bill Matrix maintains an automated end-to-end regression and compliance suite us
     - **Print & PDF Integrity**: CSS `@media print` layout validation ensuring navigation chrome suppression, A4 container width bounds (≤ 794px), and valid `%PDF-` generation.
   - `team` (08): invite → sign-up through the link → staff view → removal. `ca` (09, after `team`): the read-only accountant role.
   - `import` (10): bulk customer/product import behind the Professional plan. `notifications` (11): the bell and preferences. `checkout` (12): Professional checkout screens.
-  - Sign-up confirmation: the tests mark the test address verified in the test database (`E2E_VERIFY_MODE=db`, the only mode; the Mailosaur mailbox mode was removed in LAUNCH-L5).
+  - Sign-up confirmation uses the restricted verifier for synthetic accounts in ibf-e2e only. Keep verifier access out of the app process. See [E2E setup](E2E_SETUP.md).
 - **CI/CD Integration**:
-  Automated GitHub Actions workflow (`.github/workflows/e2e.yml`) triggered on pull requests: executes staging migrations (`pnpm e2e:migrate-staging`), builds the pull request and starts it with `next start` on the runner (`http://localhost:3000`), runs the tests in Chromium, and persisting 7-day trace and report artifacts.
+  The [E2E workflow](../.github/workflows/e2e.yml) verifies the isolated destination before migration. Despite its historical name, `pnpm e2e:migrate-staging` targets ibf-e2e only. The runner builds the PR, starts it locally, runs Chromium and retains test artifacts for seven days.
 
 ## Dependency security policy (Step-1)
 
@@ -817,7 +826,7 @@ Bill Matrix maintains an automated end-to-end regression and compliance suite us
 
 ## Accessibility (FE-004)
 
-Bill Matrix strictly adheres to the WCAG 2.1 AA standard across all public and authenticated application routes. Automated accessibility audits run in CI using axe-core (`@axe-core/playwright`), and violations must never increase (`e2e/a11y-baseline.json` must only ratchet downwards towards zero).
+Invoice BizFolio targets WCAG 2.1 AA. The automated suite checks selected routes. Automated accessibility audits run in CI using axe-core (`@axe-core/playwright`), and violations must never increase (`e2e/a11y-baseline.json` must only ratchet downwards towards zero).
 
 ### 1. Contrast Rules (Normal text ≥ 4.5:1, Large text ≥ 3:1)
 - **Zero Text Opacity**: Never reduce readable text color using Tailwind alpha modifiers (e.g. `text-muted-foreground/50`, `text-muted-foreground/60`, `text-muted-foreground/80`, `text-muted-foreground/90`). Use solid `text-muted-foreground` directly (5.51:1 on white `#ffffff`, 4.90:1 on `bg-muted` `#f1f5f9`). Opacity modifiers remain permissible only on non-text SVG icon glyphs and input placeholders.
@@ -963,7 +972,7 @@ Email and password are the available authentication method. Enable social authen
 
 ## Health endpoint, request IDs & cron monitoring (OPT-001)
 
-See “Monitoring & Logging” above and the [monitoring procedure](docs/DEPLOYMENT.md). Check the existing Production and Staging Sentry projects separately. UptimeRobot checks Production availability. Verify scheduled jobs and backups independently.
+See “Monitoring & Logging” above and the [monitoring procedure](DEPLOYMENT.md). Check the existing Production and Staging Sentry projects separately. UptimeRobot checks Production availability. Verify scheduled jobs and backups independently.
 - **Rules**:
   - New API routes we own wrap their handler in `runWithRequestId(requestIdFromHeaders(request.headers), ...)`.
   - Do not set `x-request-id` on publicly cached responses (see the logo route).
@@ -991,7 +1000,7 @@ See “Monitoring & Logging” above and the [monitoring procedure](docs/DEPLOYM
   - **Privacy policy:** section 3 states the retention rules.
 - **Rules**:
   - Closure never deletes data in code. Support processes it by hand, following the runbook in `docs/DEPLOYMENT.md`.
-  - Statutory records are kept for 8 years after their financial year.
+  - Review the [retention proposal](proposals/LONG_TERM_DATA_RETENTION.md) before any retention change. The closure request itself authorizes no purge.
   - Any new table holding business data must be added to the export, and any new secret-like column to the export's omission rules.
 - **Enforced by**:
   - `tests/unit/opt002a-data-export.test.ts`;

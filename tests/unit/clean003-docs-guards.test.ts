@@ -6,7 +6,9 @@ const ROOT = process.cwd();
 
 export const IN_SCOPE_DOCS = [
   'README.md',
-  'ARCHITECTURE.md',
+  'docs/ARCHITECTURE.md',
+  'docs/DEVELOPMENT.md',
+  'docs/ENVIRONMENT_VARIABLES.md',
   'docs/DEPLOYMENT.md',
   'docs/APPLICATION_OPERATIONS_GUIDE.md',
   'docs/TESTING.md',
@@ -204,8 +206,9 @@ describe('CLEAN-003 Living Documentation Guards', () => {
     }
   });
 
-  it('SPEC: README.md must document every environment variable from .env.example and every script from package.json', () => {
-    const readmeContent = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  it('SPEC: The reference guides must document every environment variable from .env.example and every script from package.json', () => {
+    const envGuide = fs.readFileSync(path.join(ROOT, 'docs/ENVIRONMENT_VARIABLES.md'), 'utf8');
+    const devGuide = fs.readFileSync(path.join(ROOT, 'docs/DEVELOPMENT.md'), 'utf8');
     const envExampleContent = fs.readFileSync(
       path.join(ROOT, '.env.example'),
       'utf8',
@@ -223,32 +226,32 @@ describe('CLEAN-003 Living Documentation Guards', () => {
 
     const missingEnvVars: string[] = [];
     for (const envVar of allEnvVars) {
-      if (!readmeContent.includes(envVar)) {
+      if (!envGuide.includes('`' + envVar + '`')) {
         missingEnvVars.push(envVar);
       }
     }
 
     const missingScripts: string[] = [];
     for (const scriptName of Object.keys(pkgJson.scripts || {})) {
-      if (!readmeContent.includes(scriptName)) {
+      if (!devGuide.includes('`' + scriptName + '`')) {
         missingScripts.push(scriptName);
       }
     }
 
     expect(
       missingEnvVars,
-      `README.md missing environment variables: ${missingEnvVars.join(', ')}`,
+      `ENVIRONMENT_VARIABLES.md missing environment variables: ${missingEnvVars.join(', ')}`,
     ).toEqual([]);
     expect(
       missingScripts,
-      `README.md missing package.json scripts: ${missingScripts.join(', ')}`,
+      `DEVELOPMENT.md missing package.json scripts: ${missingScripts.join(', ')}`,
     ).toEqual([]);
   });
 
   it('SPEC: bare file names in the ARCHITECTURE.md folder table exist inside that row\'s folder', () => {
     // Rows look like: | `lib/hooks/` | Reusable hooks (`use-is-client.ts`). | ... |
     // A bare name (no slash) is resolved recursively under the row's folder, so invented helper files are caught.
-    const content = fs.readFileSync(path.join(ROOT, 'ARCHITECTURE.md'), 'utf8');
+    const content = fs.readFileSync(path.join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
     const missing: string[] = [];
     const findFile = (dir: string, name: string): boolean => {
       if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;

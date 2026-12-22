@@ -32,10 +32,12 @@ jobs:
     name: Back up production database
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Stable IDs survive a rename but reject a different repository or owner.
     # Use the account ID for dispatch and the actual requesting user for retries.
     # A first scheduled attempt is automatic, regardless of the actor attached to the schedule.
     if: >-
-      github.repository == 'MRS4-Rubens/BM_FixedApp_v7.1' &&
+      github.repository_id == '1425928972' &&
+      github.repository_owner_id == '295435884' &&
       github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' &&
       vars.BACKUPS_ENABLED == 'true' &&

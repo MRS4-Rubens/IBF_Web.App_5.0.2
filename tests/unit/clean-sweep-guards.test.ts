@@ -84,7 +84,7 @@ describe('CLEAN-SWEEP: Architecture, Dead Code, and Documentation Guards', () =>
     expect(lock).not.toContain('@daveyplate/better-auth-ui@');
   });
 
-  it('4. README.md and ARCHITECTURE.md contain none of the banned legacy strings', () => {
+  it('4. the README and technical guides contain none of the banned legacy strings', () => {
     const banned = [
       'BM_TS_v2.0.1C',
       'BillMatrix_Backend_Roadmap',
@@ -93,7 +93,7 @@ describe('CLEAN-SWEEP: Architecture, Dead Code, and Documentation Guards', () =>
       'file:///',
     ];
 
-    for (const doc of ['README.md', 'ARCHITECTURE.md']) {
+    for (const doc of ['README.md', 'docs/ARCHITECTURE.md', 'docs/DEVELOPMENT.md', 'docs/ENVIRONMENT_VARIABLES.md']) {
       const content = fs.readFileSync(path.resolve(ROOT_DIR, doc), 'utf8');
       for (const term of banned) {
         expect(content.includes(term), `Expected ${doc} not to contain "${term}"`).toBe(false);
@@ -101,7 +101,7 @@ describe('CLEAN-SWEEP: Architecture, Dead Code, and Documentation Guards', () =>
     }
   });
 
-  it('5. every backtick-quoted or markdown-linked path in README.md and ARCHITECTURE.md exists on disk', () => {
+  it('5. every backtick-quoted or markdown-linked path in the README and technical guides exists on disk', () => {
     const prefixes = [
       'lib/',
       'app/',
@@ -114,7 +114,7 @@ describe('CLEAN-SWEEP: Architecture, Dead Code, and Documentation Guards', () =>
       'patches/',
     ];
 
-    for (const doc of ['README.md', 'ARCHITECTURE.md']) {
+    for (const doc of ['README.md', 'docs/ARCHITECTURE.md', 'docs/DEVELOPMENT.md', 'docs/ENVIRONMENT_VARIABLES.md']) {
       const text = fs.readFileSync(path.resolve(ROOT_DIR, doc), 'utf8');
       const candidates = new Set<string>();
 
@@ -197,4 +197,3 @@ describe('CLEAN-SWEEP: Architecture, Dead Code, and Documentation Guards', () =>
     expect(billingTab).toContain('canExportStatutoryReport');
   });
 });
-
