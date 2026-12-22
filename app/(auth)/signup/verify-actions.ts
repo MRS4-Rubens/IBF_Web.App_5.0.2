@@ -21,7 +21,7 @@ import { logError } from '@/lib/actions/_shared/logger';
 import { takePendingInvitePath } from '@/lib/team/pending-invite-cookie';
 
 /**
- * LAUNCH-L4 (docs/LAUNCH_CHECKLIST.md 2.3): sign-up e-mail confirmation by 6-digit code (no links).
+ * LAUNCH-L4 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.3): sign-up e-mail confirmation by 6-digit code (no links).
  *
  * These Server Actions call Neon Auth directly, so they do NOT pass through the /api/auth rate limits;
  * each one enforces its own limit here:

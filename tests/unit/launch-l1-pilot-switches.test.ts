@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// LAUNCH-L1 (docs/LAUNCH_CHECKLIST.md 2.1, 2.2, 2.6).
+// LAUNCH-L1 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.1, 2.2, 2.6).
 
 const { getRequestSession } = vi.hoisted(() => ({
   getRequestSession: vi.fn(async () => {

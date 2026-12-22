@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// LAUNCH-L2 (docs/LAUNCH_CHECKLIST.md 2.4, 2.5, 2.10).
+// LAUNCH-L2 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.4, 2.5, 2.10).
 
 const { dbExecute, logWarn, logError } = vi.hoisted(() => ({
   dbExecute: vi.fn(),

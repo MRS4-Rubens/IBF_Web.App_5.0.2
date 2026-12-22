@@ -259,13 +259,13 @@ Operational procedures in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md):
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Production delivery pipeline, database integrity guards, monitoring & alerting, data rights runbooks, and disaster recovery.
 - [docs/TESTING.md](docs/TESTING.md): Testing strategy, Unit / PGlite / Real-Postgres suites, concurrency test harness, and guard test catalog.
 - [docs/GST_COMPLIANCE_NOTES.md](docs/GST_COMPLIANCE_NOTES.md): Indian GST statutory compliance logic (B2CL/B2CS turnover thresholds, CDNUR return netting, UTGST rules).
-- [docs/STATUTORY_ARCHIVAL_BLUEPRINT.md](docs/STATUTORY_ARCHIVAL_BLUEPRINT.md): Long-term legal retention architecture and planned 8-year financial year archival design.
-- [docs/e2e-staging-setup.md](docs/e2e-staging-setup.md): Playwright E2E set-up: the PR built and started on the CI runner, the test database, secrets and safety guards.
-- [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md): Environment inventory, Staging checks, manual releases, backup verification and ongoing maintenance.
+- [docs/proposals/LONG_TERM_DATA_RETENTION.md](docs/proposals/LONG_TERM_DATA_RETENTION.md): Future design only. No approved deletion schedule.
+- [docs/E2E_SETUP.md](docs/E2E_SETUP.md): Playwright E2E set-up: the PR built and started on the CI runner, the test database, secrets and safety guards.
+- [docs/APPLICATION_OPERATIONS_GUIDE.md](docs/APPLICATION_OPERATIONS_GUIDE.md): Environment inventory, Staging checks, manual releases, backup verification and ongoing maintenance.
 - [docs/security/dependencies.md](docs/security/dependencies.md): Dependency security policy, `@neon/auth` pinning, server component cookie patch, and CI audit gate.
 - [e2e/README.md](e2e/README.md): Playwright end-to-end test suite structure, Page Object Models, test execution modes, and safety models.
 
-> **Note on Historical Records**: Files located in `docs/reports/` and `docs/BM_FinApp_v1.1_Production-Readiness Audit.md` are archived milestone completion reports and audit baselines. They are preserved for historical auditability and are not actively maintained.
+> The two [historical test reports](docs/reports/) record a past milestone. Use the current testing guide for commands.
 
 ## Dependencies & Security
 

@@ -1,6 +1,6 @@
 name: E2E (runner app)
 
-# LAUNCH-L5 (docs/LAUNCH_CHECKLIST.md 2.8): builds the pull request and runs it with `next start` ON THE RUNNER
+# LAUNCH-L5 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.8): builds the pull request and runs it with `next start` ON THE RUNNER
 # (http://localhost:3000), then runs the Playwright suite against it.
 # E-mail confirmation uses E2E_VERIFY_MODE=db (restricted synthetic signup helper).
 #
@@ -56,7 +56,7 @@ jobs:
           if [ -n "$MISSING" ]; then
             # CI-01: fail loudly. This job only runs for same-repo PRs and manual runs (forks never get here), where
             # the secrets must exist. A skipped "Playwright E2E Suite" would count as passed for a required check.
-            echo "::error::E2E is not configured (missing:$MISSING). See docs/e2e-staging-setup.md."
+            echo "::error::E2E is not configured (missing:$MISSING). See docs/E2E_SETUP.md."
             echo "configured=false" >> "$GITHUB_OUTPUT"
             exit 1
           else

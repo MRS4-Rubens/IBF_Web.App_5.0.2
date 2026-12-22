@@ -1,16 +1,30 @@
-# Invoice BizFolio — Testing Architecture & Strategy (TEST-002)
+# Invoice BizFolio testing guide
 
-For browser tests, follow the [isolated E2E runner guide](e2e-staging-setup.md). The historical check name “E2E staging configuration” refers to the isolated runner. Use the [release checklist](LAUNCH_CHECKLIST.md#6-verify-staging-on-demand) for manual testing on hosted Staging.
+For browser tests, follow the [isolated E2E runner guide](E2E_SETUP.md). The historical check name “E2E staging configuration” refers to the isolated runner. Use the [operations guide](APPLICATION_OPERATIONS_GUIDE.md#6-verify-staging-on-demand) for manual testing on hosted Staging.
 
 ---
 
+## Choose a check
+
+Start from a frozen install with Node 24.x and the project pnpm version. Use a clean checkout with no private credentials for CI simulation. See [the CI workflow](../.github/workflows/ci.yml) for its placeholder environment. Keep the normal Development configuration separate.
+
+| Change | Run | Passing means |
+| --- | --- | --- |
+| Documentation, paths or package scripts | `pnpm exec vitest run tests/unit/clean003-docs-guards.test.ts tests/unit/clean-sweep-guards.test.ts` | Referenced paths and guarded artifacts still exist. Review the actual instructions separately. |
+| Everyday code change | `pnpm verify` then `pnpm knip` | Typecheck, lint ratchet, migration history and default Vitest suite pass. Knip checks unused code separately. |
+| CI parity | `pnpm test:coverage` and `pnpm build` under CI placeholders | Coverage gates and bundling pass. This does not validate real service credentials. |
+| Locking or tenant changes | `pnpm test:realdb` with the disposable database below | Concurrent operations behave as tested on real PostgreSQL. |
+| Browser flows | [E2E setup](E2E_SETUP.md) | Selected synthetic journeys pass. Verify external integrations separately. |
+
+On failure record the test, commit and first actionable error. Reproduce the file with `pnpm exec vitest run` followed by its path. A reduced-worker rerun can isolate resource pressure. Always report the original failure and verify the wider suite again. Do not update snapshots or baselines just to get a passing run.
+
 ## 1. Test Suite Architecture
 
-Bill Matrix runs three distinct test layers to guarantee both rapid developer feedback and exhaustive multi-tenant concurrency safety:
+Invoice BizFolio runs three distinct test layers to guarantee both rapid developer feedback and exhaustive multi-tenant concurrency safety:
 
 | Layer | Command | Database Engine | Concurrency / Locking Mode | Purpose |
 |---|---|---|---|---|
-| **Unit & Pure Logic** | `pnpm test` (or `pnpm exec vitest run`) | None / Pure In-Memory | Single-process | Money math, GST state matrix, number formats, date policies, status transitions, URL guard. |
+| **Unit & Pure Logic** | `pnpm exec vitest run tests/unit` | None / Pure In-Memory | Vitest workers | Money math, GST state matrix, number formats, date policies, status transitions, URL guard. |
 | **PGlite Integration** | `pnpm test:integration` | `@electric-sql/pglite` (WASM Postgres) | Single-connection in-memory | Statutory business rules, IDOR tenancy boundaries, profile isolation, credit note derivations, DB constraints/triggers. |
 | **Real-Postgres Integration** | `pnpm test:realdb` | Real PostgreSQL 17 (Container or Neon branch) | Multi-connection TCP pool | Lock contention, `FOR UPDATE` isolation, concurrent invoice finalization, void races, double-approval races, quota enforcement, failure injection. |
 
@@ -24,7 +38,7 @@ Bill Matrix runs three distinct test layers to guarantee both rapid developer fe
    - **Limitation**: PGlite operates as a single connection. It cannot verify row-level lock contention (`SELECT ... FOR UPDATE`), transaction isolation serialization conflicts, or race conditions between simultaneous requests.
 
 2. **Real PostgreSQL (`tests/realdb/**`)**:
-   - Runs against an authentic PostgreSQL 17 server (matching production Neon major version).
+   - Runs against an authentic PostgreSQL 17 server for CI. Check the target version separately before relying on version-specific behaviour.
    - Utilizes `node-postgres` (`pg` driver) pool with plain TCP connections.
    - Tests execute with `fileParallelism: false` and `maxWorkers: 1` so global business sequences do not collide across files.
    - Verifies that parallel finalizations serialize deterministically, sequence counters advance with zero gaps, and double-claim/quota races fail gracefully without corrupting state.
@@ -34,6 +48,8 @@ Bill Matrix runs three distinct test layers to guarantee both rapid developer fe
 ## 3. Running Real-DB Tests Locally
 
 ### Option A: Local Docker (Recommended)
+
+Use only a trusted, isolated host. The supplied Compose port mapping is not restricted to loopback. For a private workstation prefer the loopback-only alternative below.
 
 A lightweight test container is configured in `docker-compose.test.yml`. It uses `postgres:17` with tmpfs storage on port `54329` to avoid conflicting with any local Postgres server:
 
@@ -53,7 +69,17 @@ pnpm test:realdb
 docker compose -f docker-compose.test.yml down
 ```
 
+**Loopback-only alternative** for PowerShell, if the port and container name are free. Use instead of Compose. Start with Docker Desktop running and an empty test environment. Do not reuse any existing database.
+
+```powershell
+docker run --rm --detach --name ibf-disposable-pg17 --tmpfs /var/lib/postgresql/data -p 127.0.0.1:54329:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=bm_test postgres:17
+```
+
+Stop if creation failed. Run `docker exec ibf-disposable-pg17 pg_isready -h 127.0.0.1 -U postgres -d bm_test` until ready. Set only the local test URL shown above in that shell, run `pnpm test:realdb` and stop the container you created with `docker stop ibf-disposable-pg17`. Clear the test URL by closing that shell.
+
 ### Option B: Disposable Neon Branch
+
+Use a separate, empty, approved throwaway project. Never use ibf-e2e, Development, hosted Staging or Production. Set the URL privately in that process only. The disposable flag cannot establish ownership or protect arbitrary shared targets.
 
 To run against a remote Neon branch:
 
@@ -103,7 +129,9 @@ Destructive concurrency tests clear and mutate tenant rows. To prevent catastrop
 
 ---
 
-## 7. Mutation Verification Table (TEST-002)
+## 7. Historical mutation verification (TEST-002)
+
+These outcomes describe the original exercise. A normal test run does not reapply these mutations.
 
 | # | Invariant Under Test | Mutation Introduced | Test Suite Expected to Fail | Result |
 |---|---|---|---|---|
@@ -122,14 +150,14 @@ Destructive concurrency tests clear and mutate tenant rows. To prevent catastrop
 
 ## 8. Run tests with the CI environment
 
-In CI (`.github/workflows/ci.yml`, "Quality gates" job) the tests run with obviously fake placeholder values (e.g. `NEXT_PUBLIC_APP_URL=https://ci.example.invalid`, `NEXT_PUBLIC_SUPPORT_EMAIL=support@ci.example.invalid`) so no secrets are needed. Before pushing, run the suite once with that same `env:` block exported (without `CI=true`): a test that passes locally can fail in CI when it depends on a default value.
+In CI (`.github/workflows/ci.yml`, "Quality gates" job) the tests run with obviously fake placeholder values (e.g. `NEXT_PUBLIC_APP_URL=https://ci.example.invalid`, `NEXT_PUBLIC_SUPPORT_EMAIL=support@ci.example.invalid`) so no secrets are needed. Before pushing, run the suite once with that same `env:` block exported: a test that passes locally can fail in CI when it depends on a default value.
 
 **Contact Email Mocking Note**:
 Tests that assert on support or feedback contact emails (such as `NEXT_PUBLIC_SUPPORT_EMAIL` or `FEEDBACK_RECIPIENT_EMAIL`) must mock `@/lib/config/contact` directly:
 ```typescript
 vi.mock('@/lib/config/contact', () => ({
-  SUPPORT_EMAIL: 'support@billmatrix.in',
-  FEEDBACK_RECIPIENT_EMAIL: 'support@billmatrix.in',
+  SUPPORT_EMAIL: 'support@example.invalid',
+  FEEDBACK_RECIPIENT_EMAIL: 'support@example.invalid',
 }));
 ```
 Relying on raw `process.env` values in tests causes failures across different local and CI environments.
@@ -138,7 +166,7 @@ Relying on raw `process.env` values in tests causes failures across different lo
 
 ## 9. Guard Tests (Trip-Prone Invariants)
 
-Bill Matrix maintains automated static AST and import-chain guard tests to prevent architectural erosion. When modifying code, be aware of the following tests that developers are most likely to trip:
+Invoice BizFolio maintains automated static AST and import-chain guard tests to prevent architectural erosion. When modifying code, be aware of the following tests that developers are most likely to trip:
 
 | Guard Test | Invariant Enforced | What Breaks It |
 |---|---|---|
@@ -148,13 +176,13 @@ Bill Matrix maintains automated static AST and import-chain guard tests to preve
 | `tests/unit/action-permissions.test.ts` | Action authorization coverage | Adding a Server Action in `lib/actions/` without registering its access category in `lib/auth/action-permissions.ts`. |
 | `tests/unit/fe005-guards.test.ts` | External UPI QR domain ban | Referencing external QR generation domains (e.g. `api.qrserver.com`) in `app/`, `components/`, or `lib/`. |
 | `tests/unit/p3-wrapup-guards.test.ts` | Native browser dialog ban | Using `window.alert()`, `window.confirm()`, or `window.prompt()` instead of `ConfirmDialog`. |
-| `tests/unit/opt002a-guards.test.ts` | DPDP retention policy | Altering statutory 8-year retention language in `app/(marketing)/privacy/page.tsx`. |
+
 | `tests/unit/clean003-docs-guards.test.ts` | Living documentation accuracy | Referencing non-existent repo paths, broken relative markdown links, or invalid pnpm commands in living docs. |
 | `pnpm knip` | Dead code & dependency audit | Leaving unused files, unreferenced exports/types, or unused dependencies in the codebase. |
 
 ---
 
-## knip exceptions
+## 10. Knip exceptions
 
 The repo enforces `knip` in CI (Quality gates) to detect dead code and unused files, dependencies, and exports. The following intentional exceptions are configured in `knip.json`:
 
@@ -170,5 +198,3 @@ The repo enforces `knip` in CI (Quality gates) to detect dead code and unused fi
 The `preinstall` hook runs the local `scripts/check-package-manager.cjs` check with Node. It needs no external helper or Knip exception.
 
 Run `pnpm knip` locally before pushing; CI fails on any finding.
-
-

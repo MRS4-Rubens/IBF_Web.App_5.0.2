@@ -126,11 +126,11 @@ Archival of finalized invoices and credit notes executes reliably on serverless 
 - **Batch Sweep Cron:** `/api/cron/retry-invoice-archival` operates with `maxDuration = 300`, concurrency 2, and a soft deadline (200s). It processes pending/failed invoices and credit notes sequentially in chronological order using `FOR UPDATE SKIP LOCKED`.
 - **Sentry Observability:** Emits structured alerts when any document reaches 5 failed attempts (`scope: 'archival-exhausted'`) and when a sweep identifies an exhausted backlog (`scope: 'archival-exhausted-summary'`), transmitting only IDs and attempt counts with zero PII or vendor tokens.
 - **In-Process Static HTML Rendering (ARCH-PDF):** Archival HTML is rendered in-process via `buildArchivalHtml` (`react-dom/server.edge`'s `renderToStaticMarkup`); no public or internal render routes or tokens exist. The generated HTML embeds a statically compiled print stylesheet (`lib/pdf/print-stylesheet.generated.ts`, built via `pnpm print-css:build`), eliminating dynamic runtime reads. `app/globals.css` excludes `docs/`, `tests/`, `e2e/`, `scripts/`, `drizzle/` and all `*.md` from Tailwind source detection so prose and test files can never alter shipped or archival CSS.
-- **Out of scope for MVP:** Formal "cold tier" data migration and reviewed deletion are deliberately scoped OUT of this MVP phase. For the complete legal protocol, statutory cutoff dates (Year 8+), and implementation guide for when financial years are ready to be closed and purged, see `docs/STATUTORY_ARCHIVAL_BLUEPRINT.md`.
+- Future proposal only — [Long-term data retention](docs/proposals/LONG_TERM_DATA_RETENTION.md). No automatic year-end purge is implemented.
 
 ## Why this structure
 
-Every folder above maps to an architectural domain tracked in `docs/BM_FinApp_v1.1_Production-Readiness Audit.md` and related milestone reports in `docs/reports/`. Nothing here is speculative — each folder exists because a specific, already-planned domain needs it. This means the project never needs a restructuring pass later: as each domain is implemented, its code goes into a folder that was already waiting for it.
+The [test reports](docs/reports/) preserve historical results. For current procedures see the [operations guide](docs/APPLICATION_OPERATIONS_GUIDE.md).
 
 ## Rate Limiting Policy (established Phase 17, hardened SEC-005)
 
@@ -779,7 +779,7 @@ Bill Matrix separates integration testing into two complementary layers:
 
 ## End-to-end testing (TEST-003)
 
-Bill Matrix maintains an automated end-to-end regression and compliance suite using Playwright (`@playwright/test` ^1.64) executed against the pull request built and started on the GitHub runner (`next start`, `http://localhost:3000`), connected to the **test** Neon project and a local Redis. Cloudflare and Brevo get fake keys, so no real PDF or e-mail is sent. Setup: `docs/e2e-staging-setup.md`; overview: `e2e/README.md`.
+Bill Matrix maintains an automated end-to-end regression and compliance suite using Playwright (`@playwright/test` ^1.64) executed against the pull request built and started on the GitHub runner (`next start`, `http://localhost:3000`), connected to the **test** Neon project and a local Redis. Cloudflare and Brevo get fake keys, so no real PDF or e-mail is sent. Setup: `docs/E2E_SETUP.md`; overview: `e2e/README.md`.
 
 - **Non-Negotiable Safety Guardrails**:
   The suite enforces fail-closed safety pre-checks (`assertSafeTarget`) executed prior to launching browsers:

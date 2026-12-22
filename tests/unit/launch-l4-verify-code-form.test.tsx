@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-// LAUNCH-L4 (docs/LAUNCH_CHECKLIST.md 2.3): the code-entry screen.
+// LAUNCH-L4 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.3): the code-entry screen.
 
 vi.mock('@/app/(auth)/signup/verify-actions', () => ({
   verifySignupCodeAction: vi.fn(),

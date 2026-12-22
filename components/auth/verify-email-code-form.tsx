@@ -18,7 +18,7 @@ interface VerifyEmailCodeFormProps {
   onGoToSignIn: () => void
 }
 
-/** LAUNCH-L4 (docs/LAUNCH_CHECKLIST.md 2.3): 6-digit code entry with "Resend code". Codes only, never links. */
+/** LAUNCH-L4 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.3): 6-digit code entry with "Resend code". Codes only, never links. */
 export function VerifyEmailCodeForm({ email, initialNotice, onChangeEmail, onGoToSignIn }: VerifyEmailCodeFormProps) {
   const [verifyState, verifyAction, verifyPending] = useActionState(verifySignupCodeAction, null)
   const [resendState, resendAction, resendPending] = useActionState(resendSignupCodeAction, null)

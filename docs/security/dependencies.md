@@ -1,4 +1,4 @@
-# Dependency Security & Management Guide
+# Invoice BizFolio dependency security and maintenance
 
 This document defines the dependency management, vulnerability auditing, override rules, and patching strategy for Invoice BizFolio (SEC-007).
 
@@ -49,31 +49,25 @@ The new SDK no longer brings in Neon Auth UI or the Daveyplate UI packages. We r
 
 ## 3. Transitive Dependency Overrides (`pnpm-workspace.yaml`)
 
-### Policy: Never Cross a Major in Overrides
-Use **same-major security floors** in `pnpm-workspace.yaml` for transitive dependencies with published vulnerability fixes.
-- Avoid cross-major overrides because they can break the parent package. If a maintained parent release can remove the vulnerable dependency, upgrade the parent.
-- All overrides must include an explicit in-line or documentation reference explaining their security justification.
+### Resolve from the manifest, then verify the lockfile
 
-**ExcelJS 4.4.0 exception for GHSA-c6wh-w8c3-cv3g.** This ExcelJS release brings in `glob@7` through both its ZIP writer and reader. Keep the existing writer and pin `glob@14.0.6` for the two `archiver-utils` versions that call `glob.sync`. Upgrade only ExcelJS's copy of `unzipper` to `0.12.5`, which retains `Parse({forceStream})` and removes the old `fstream` and `rimraf` chain. Revisit these overrides when an ExcelJS update ships compatible dependencies, and rerun the workbook import and export tests before removing them.
+Use [workspace policy](../../pnpm-workspace.yaml) for selectors and [the lockfile](../../pnpm-lock.yaml) for installed resolutions. A range permits a newer resolution. Check the parent with `pnpm why <package>` before changing it. Prefer a maintained parent upgrade over extending overrides. A forced major version requires compatibility tests for the actual consuming API.
 
-### Current Overrides Table
+| Selector or family | Target | Rationale and regression check |
+| --- | --- | --- |
+| brace-expansion majors 1, 2, 5 | ^1.1.21, ^2.1.7, ^5.0.12 | Constrain parser versions. Verify glob matching and builds. |
+| browserslist, baseline-browser-mapping | ^4.29.5, ^2.11.35 | Align browser data used by build tools. Check CSS and browser tests. |
+| fast-uri 3, js-yaml 4 | ^3.1.9, ^4.3.2 | Keep URI and YAML parsers on reviewed floors. Check tooling. |
+| nanoid 3, postcss 8, source-map-js | ^3.3.20, ^8.5.34, ^1.2.2 | ID generation, CSS processing and source maps. Verify build and source map handling. |
+| zod 4, hono | ^4.6.7, ^4.13.17 | Validation and request handling. Run schema and API tests. |
+| cross-spawn 7 | ^7.1.1 | Command execution dependency. Check CI scripts on Windows and Linux. |
+| archiver-utils 2.1.0 and 3.0.4 → glob | 14.0.6 | Both consume the retained glob.sync API. Test workbook exports. |
+| exceljs 4.4.0 → unzipper | 0.12.5 | Keep streaming Parse support while removing the older file handling chain. Test workbook imports. |
+| uuid below 11.1.1, minimatch 7 to below 11.0.7 | ^11.1.1, ^11.0.7 | Cross-major compatibility exceptions. Exercise ExcelJS UUID generation and matching. |
+| glob 9 to below 14.0.6, esbuild below 0.25.0 | ^14.0.6, ^0.25.0 | Matching and build tooling. Exercise bundling and migration tooling. |
+| Neon and Better Auth peer alignment | Exact versions in section 1 | Preserve shared type identity. Recheck against each new SDK. |
 
-| Package | Installed Before | Floor / Target | Reason & CVE / Advisory |
-| :--- | :--- | :--- | :--- |
-| `brace-expansion@^1` | `1.1.15` | `^1.1.21` | ReDoS vulnerability in brace expansion parsing |
-| `brace-expansion@^2` | `2.1.1` | `^2.1.7` | ReDoS vulnerability in brace expansion parsing |
-| `brace-expansion@^5` | `5.0.6` | `^5.0.12` | ReDoS vulnerability in brace expansion parsing |
-| `browserslist` | `4.28.1` | `^4.29.5` | Regular expression denial of service / query parsing flaw |
-| `baseline-browser-mapping` | `2.9.19` | `^2.11.35` | Security and compatibility updates for browser mapping data |
-| `fast-uri@^3` | `3.1.2` | `^3.1.9` | URL parsing bypass / prototype issues |
-| `js-yaml@^4` | `4.2.0` | `^4.3.2` | Prototype pollution / resource exhaustion in YAML parsing |
-| `nanoid@^3` | `3.3.11` | `^3.3.20` | Predictability / generator performance security improvements |
-| `postcss@^8` | `8.5.6` | `^8.5.32` | Line return parsing vulnerabilities / CSS injection risks |
-| `source-map-js` | `1.2.1` | `^1.2.2` | Source map parsing fixes |
-| `zod@^4` | `4.3.6` | `^4.6.7` | ReDoS vulnerabilities in schema string validators |
-| `hono` | `4.12.25` | `^4.13.17` | Replaces vulnerable `4.12.25` with patched `4.13.17` floor |
-
----
+The patch is applied by pnpm during installation. Review the six build-script permissions separately when adding dependencies. A successful audit does not authorize a new lifecycle script.
 
 ## 4. The CI Audit Gate (`scripts/ci/audit-gate.mjs`)
 
@@ -99,36 +93,17 @@ node scripts/ci/audit-gate.mjs
 node scripts/ci/audit-gate.mjs --input audit.json --allowlist security/audit-allowlist.json --today 2026-11-08
 ```
 
-### Allowlist Policy and Renewals (`security/audit-allowlist.json`)
-The active exception list is empty. The upgrade retired ten exceptions covering the old Better Auth 1.4.18 dependency. The historical decisions and advisory IDs remain in Git history. Preserve the DEP-01 managed-service review by **February 28, 2027**. Check provider evidence separately from the local dependency audit.
-- **picomatch (GHSA-fc5q-39xc-vjpf)**: removed 2026-11-23 (CLEAN-03). GitHub withdrew the advisory on 2026-11-18, so `pnpm audit` no longer reports it and the audit gate flagged the entry as stale.
-- **Launch Review**: Prior to production launch, security leads and maintainers must re-evaluate the status of `@neon/auth` and confirm whether an official upstream update resolving these advisories can be safely adopted.
+### Exceptions and audit evidence
 
-To add or renew an entry:
-1. Confirm the flaw is either not reachable in the application runtime or mitigated by infrastructure controls.
-2. Add an entry to `security/audit-allowlist.json` containing: `ghsa`, `package`, `severity`, `expires` (maximum 1 year out), and a detailed `reason`.
-3. Require explicit review from the engineering and security leads before merging.
+The [reviewed allowlist](../../security/audit-allowlist.json) has no entries. For an exception record the advisory ID, affected package, severity, rationale and expiry using the format accepted by the [gate](../../scripts/ci/audit-gate-core.mjs). Record the compensating control, owner and review date privately. Remove stale entries and never extend one without reassessment.
 
----
+## 5. Repeatable review
 
-## 5. Known Moderate and Low Severity Advisories (Non-Blocking)
+The production-only check on 22 December 2026 (IST) during this documentation review reported zero advisories. This is a snapshot of registry results for the checked lockfile. It excludes hosted Neon internals and does not certify development tooling. Re-run the gate for each release. Compare with [pnpm audit](https://pnpm.io/cli/audit) without the production filter when reviewing build tools. Treat download or registry errors as an incomplete check. Retain the managed-service review milestone of 28 February 2027 separately.
 
-The following transitive dependencies have known moderate or low severity advisories with no fix available within their current major version:
+## 6. Updating and rolling back
 
-1. **`glob@13.x` and `minimatch@10.x`**: Used exclusively in Sentry CLI and build tooling. Not exposed to user input or web requests.
-2. **`uuid@8.3.2`**: Pulled transitively via `exceljs`. Used internally for spreadsheet object generation; not exposed to untrusted random seed manipulation.
-3. **`esbuild@0.18.20`**: Pulled transitively via `drizzle-kit` CLI tooling for schema migrations; not executed in production serving.
-4. **`deepmerge@4.3.1` (Low)**: Prototype poisoning alert in deep object merging; inputs in transactional billing and auth flows do not pass raw untrusted JSON structures to `deepmerge`.
-5. **`zod@3.25.76`**: Pulled transitively in dev-only tooling. The production application runs `zod@^4.6.7`.
-
-These findings do not pose an exploitable vector in Bill Matrix and are intentionally allowed as non-blocking by policy.
-
----
-
-## 6. Dependabot Configuration (`.github/dependabot.yml`)
-
-Dependabot is configured with a monthly cadence:
-- **Major updates ignored**: All semver major bumps (`version-update:semver-major`) are ignored across all ecosystems to prevent automated disruption.
-- **Authentication stack ignored**: `@neon/auth`, `better-auth`, and `@better-auth/*` are strictly ignored. All changes to the authentication stack require deliberate manual migration and thorough verification under Decision D5.
-- **GitHub Actions**: Actions dependencies are grouped and audited monthly.
-
+1. Inspect [Dependabot](../../.github/dependabot.yml). npm checks are monthly, group minor and patch updates and cap open requests at three. npm majors and the listed authentication families are excluded from routine version updates. GitHub Actions has a separate monthly group without that npm ignore list.
+2. Review affected parents, changes to scripts and advisory ranges. Use Node 24.x and the package manager pinned in the manifest. Review manifest, workspace settings, patch and lockfile together. Do not edit generated resolutions manually.
+3. Run a frozen install, audit, typecheck, lint, tests and build. Include the compatibility checks above and [isolated E2E](../E2E_SETUP.md) for authentication changes. Compare overrides with the resolved dependency graph before removing them.
+4. If validation fails, stop the release. Revert the reviewed dependency change as a unit, reinstall from the last good lockfile and rerun checks. Recheck whether rollback reintroduces a known advisory.

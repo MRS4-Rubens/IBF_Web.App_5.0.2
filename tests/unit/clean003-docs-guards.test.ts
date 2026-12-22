@@ -8,10 +8,11 @@ export const IN_SCOPE_DOCS = [
   'README.md',
   'ARCHITECTURE.md',
   'docs/DEPLOYMENT.md',
+  'docs/APPLICATION_OPERATIONS_GUIDE.md',
   'docs/TESTING.md',
   'docs/GST_COMPLIANCE_NOTES.md',
-  'docs/STATUTORY_ARCHIVAL_BLUEPRINT.md',
-  'docs/e2e-staging-setup.md',
+  'docs/proposals/LONG_TERM_DATA_RETENTION.md',
+  'docs/E2E_SETUP.md',
   'docs/security/dependencies.md',
   'e2e/README.md',
 ] as const;
@@ -54,7 +55,7 @@ export const ROOT_FILES = new Set([
 export const ALLOWLIST = new Map<string, string>([
   [
     'lib/actions/archival/close-financial-year.ts',
-    'Future design proposal documented in docs/STATUTORY_ARCHIVAL_BLUEPRINT.md',
+    'Future design proposal documented in docs/proposals/LONG_TERM_DATA_RETENTION.md',
   ],
 ]);
 
@@ -278,4 +279,3 @@ describe('CLEAN-003 Living Documentation Guards', () => {
     }
   });
 });
-

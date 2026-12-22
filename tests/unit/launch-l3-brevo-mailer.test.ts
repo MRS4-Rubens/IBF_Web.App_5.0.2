@@ -2,7 +2,7 @@ import * as React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createBrevoMailer, parseAddress } from '@/lib/email/mailer';
 
-// LAUNCH-L3 (docs/LAUNCH_CHECKLIST.md 2.9): Resend → Brevo web API.
+// LAUNCH-L3 (docs/APPLICATION_OPERATIONS_GUIDE.md 2.9): Resend → Brevo web API.
 
 function okFetch(body: unknown = { messageId: '<abc@smtp-relay.brevo.com>' }, status = 201) {
   return vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
