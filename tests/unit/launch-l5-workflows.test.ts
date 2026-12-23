@@ -63,7 +63,7 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
     { name: 'different repository with the current name', context: { repository_id: '123' }, allowed: false },
     {
       name: 'different repository reusing the old name',
-      context: { repository: 'MRS4-Rubens/BM_FixedApp_v7.1', repository_id: '123' },
+      context: { repository: 'MRS4-Rubens/previous-repository-name', repository_id: '123' },
       allowed: false,
     },
     { name: 'same repository after ownership transfer', context: { repository_owner_id: '123' }, allowed: false },
