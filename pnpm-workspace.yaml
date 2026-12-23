@@ -7,6 +7,8 @@ allowBuilds:
   unrs-resolver: true
 # SEC-007: prefer same-major security floors. See docs/security/dependencies.md for the scoped ExcelJS exception.
 overrides:
+  # htmlparser2 8 requests domutils 3, which has no fix for GHSA-42h4-gpjh-8xhf or GHSA-67qx-9g9r-35qr.
+  'htmlparser2@8.0.2>domutils': 4.1.2
   'brace-expansion@^1': ^1.1.21
   'brace-expansion@^2': ^2.1.7
   'brace-expansion@^5': ^5.0.12

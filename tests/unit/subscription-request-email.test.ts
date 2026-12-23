@@ -1,3 +1,4 @@
+import { render } from '@react-email/components';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +16,14 @@ describe('SEC-003: SubscriptionRequestEmail template security', () => {
     paymentMethod: 'upi_qr',
     approveLink: 'https://app.billmatrix.test/admin?request=a0000000-0000-4000-8000-000000000001',
   };
+
+  it('preserves the business name and admin link through React Email plain-text conversion', async () => {
+    const element = React.createElement(SubscriptionRequestEmail, { ...baseProps, hasScreenshot: true });
+    const text = await render(element, { plainText: true });
+    expect(text).toContain(baseProps.businessName);
+    expect(text).toContain(baseProps.approveLink);
+    expect(text).not.toContain('<strong>');
+  });
 
   it('renders uploaded screenshot note without any storage/signed URLs when hasScreenshot is true', () => {
     const element = React.createElement(SubscriptionRequestEmail, {

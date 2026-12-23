@@ -55,6 +55,7 @@ Use [workspace policy](../../pnpm-workspace.yaml) for selectors and [the lockfil
 
 | Selector or family | Target | Rationale and regression check |
 | --- | --- | --- |
+| htmlparser2 8.0.2 → domutils | 4.1.2 | No 3.x fix for GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr. Verify React Email plain-text conversion in `tests/unit/subscription-request-email.test.ts`. Remove the override when the parent resolves a patched release directly. |
 | brace-expansion majors 1, 2, 5 | ^1.1.21, ^2.1.7, ^5.0.12 | Constrain parser versions. Verify glob matching and builds. |
 | browserslist, baseline-browser-mapping | ^4.29.5, ^2.11.35 | Align browser data used by build tools. Check CSS and browser tests. |
 | fast-uri 3, js-yaml 4 | ^3.1.9, ^4.3.2 | Keep URI and YAML parsers on reviewed floors. Check tooling. |
