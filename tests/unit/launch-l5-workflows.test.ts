@@ -21,7 +21,7 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
   });
 
   const scheduledContext = {
-    repository: 'MRS4-Rubens/BM_FixedApp_v7.1',
+    repository: 'MRS4-Rubens/IBF_Web.App_5.0.2',
     repository_id: '1425928972',
     repository_owner_id: '295435884',
     ref: 'refs/heads/main',
@@ -59,8 +59,13 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
     { name: 'schedule from another branch', context: { ref: 'refs/heads/feature' }, allowed: false },
     { name: 'manual run from a tag named main', context: { ...manual, ref: 'refs/tags/main' }, allowed: false },
     { name: 'fork', context: { event: { repository: { fork: true } } }, allowed: false },
-    { name: 'same repository after rename', context: { repository: 'MRS4-Rubens/IBF_Web.App_5.0.2' }, allowed: true },
-    { name: 'different repository with the old name', context: { repository_id: '123' }, allowed: false },
+    { name: 'same repository after a future rename', context: { repository: 'MRS4-Rubens/future-name' }, allowed: true },
+    { name: 'different repository with the current name', context: { repository_id: '123' }, allowed: false },
+    {
+      name: 'different repository reusing the old name',
+      context: { repository: 'MRS4-Rubens/BM_FixedApp_v7.1', repository_id: '123' },
+      allowed: false,
+    },
     { name: 'same repository after ownership transfer', context: { repository_owner_id: '123' }, allowed: false },
     { name: 'manual dispatch from a different repository', context: { ...manual, repository_id: '123' }, allowed: false },
     { name: 'manual dispatch after transfer', context: { ...manual, repository_owner_id: '123' }, allowed: false },
