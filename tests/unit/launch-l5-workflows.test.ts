@@ -112,10 +112,10 @@ describe('LAUNCH-L5 nightly backup workflow', () => {
     expect(wf.match(/aws s3 cp [^\n]*\n\s*"\$RUNNER_TEMP\/backup\/[^"]+"/g)?.every((line) => line.includes('db.dump.gpg'))).toBe(true);
   });
 
-  it('prepares pg_trgm before restoring scoped archives in both recovery procedures', () => {
-    const docs = read('docs/DEPLOYMENT.md');
+  it('prepares pg_trgm before restoring scoped archives in the Windows drill and both alternate recovery procedures', () => {
+    const docs = read('docs/APPLICATION_OPERATIONS_GUIDE.md');
     const restores = docs.split('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public').slice(1);
-    expect(restores).toHaveLength(2);
+    expect(restores).toHaveLength(3);
     for (const procedure of restores) {
       const steps = procedure.split('```')[0];
       expect(steps).toContain('$4 == "SCHEMA" && $5 == "-" && $6 == "public"');

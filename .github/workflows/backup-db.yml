@@ -13,7 +13,7 @@ name: Nightly database backup
 # Restore (drill every 3 months, in a private isolated database, never over production):
 #   aws s3 cp --endpoint-url "$ENDPOINT" s3://ibf-production-backups/daily/<file>.dump.gpg .
 #   gpg --pinentry-mode loopback --decrypt --output db.dump <file>.dump.gpg   # asks for the passphrase (no --batch)
-#   Follow docs/DEPLOYMENT.md Restore step 3 to install pg_trgm and skip duplicate public schema creation.
+#   Follow docs/APPLICATION_OPERATIONS_GUIDE.md (alternate restore, step 3) to install pg_trgm and skip duplicate public schema creation.
 #   Require pg_restore --exit-on-error to succeed and compare the indexes and data in step 4.
 on:
   schedule:
@@ -56,7 +56,7 @@ jobs:
       AWS_DEFAULT_REGION: ${{ secrets.PRODUCTION_BACKUP_S3_REGION }}
       S3_ENDPOINT: ${{ secrets.PRODUCTION_BACKUP_S3_ENDPOINT }}
       S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
-      # Postgres client tools must be >= the Neon server version. See docs/DEPLOYMENT.md for pin updates.
+      # Postgres client tools must be >= the Neon server version. See docs/APPLICATION_OPERATIONS_GUIDE.md for pin updates.
       PG_IMAGE: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     steps:
       - name: Check configuration

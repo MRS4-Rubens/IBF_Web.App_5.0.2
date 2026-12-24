@@ -10,7 +10,7 @@ import { SettingsSectionBadge } from './settings-section-badge';
 
 /**
  * OPT-002a: General-tab account section — DPDP data export and the recorded account-closure request.
- * Nothing is deleted automatically; support processes the request (docs/DEPLOYMENT.md runbook).
+ * Nothing is deleted automatically; support processes the request (docs/APPLICATION_OPERATIONS_GUIDE.md runbook).
  */
 export function AccountDataSection({ isOwner }: { isOwner: boolean }) {
   const [closureDialogOpen, setClosureDialogOpen] = useState(false);

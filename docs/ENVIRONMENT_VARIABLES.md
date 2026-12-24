@@ -1,8 +1,22 @@
 # Environment configuration
 
-[Service matrix](#environments) · [Development setup](DEVELOPMENT.md) · [Variable reference](#variable-reference) · [Deployment](DEPLOYMENT.md)
+[Service matrix](#environments) · [Development setup](DEVELOPMENT.md) · [Variable reference](#variable-reference) · [Deployment](APPLICATION_OPERATIONS_GUIDE.md)
 
 Use the [template](../.env.example) for names and examples only. Retrieve values privately from the matching environment’s provider or password manager. Never put credentials, account aliases or vault inventories in this public repository.
+
+## Which file do I use?
+
+| Location | Purpose | How it takes effect |
+| --- | --- | --- |
+| [`.env.example`](../.env.example) | Public template for names, examples and disabled options | Copy once for a new Development setup. Never overwrite a configured file or enter real credentials in the template. |
+| `.env.local` | Actual private Development configuration for the local Next.js app | Restart the development server after edits. Rebuild for changes to browser values in a built app. |
+| `.env.e2e.local` | Private inputs for the isolated Playwright **runner**, including its test login and destination checks | Load explicitly in the runner process. The [test server](TESTING.md#isolated-e2e) needs its own settings. Never pass the verifier password to that server. |
+| Render → service → Environment | Active Staging or Production configuration | Check the service name, then deploy the approved revision. Local file edits do not update Render. |
+| GitHub → Actions and Environments | CI settings, manual jobs and separately protected backup and migration credentials | Set the correct scope before a new run. See [role separation](APPLICATION_OPERATIONS_GUIDE.md#database-roles). |
+
+A line beginning with `#` is a comment. A blank assignment can still override a default. Leave optional integrations commented out until the matching service is ready. Treat `NEXT_PUBLIC_` values as visible to anyone with the built client. Never use this prefix for private keys.
+
+**Payment instructions** live in the selected database. Use Super Admin → Gateways & Settings → Edit Payment Details. Keep test data synthetic. Do not add payment account fields to these files.
 
 ## Environments
 
@@ -120,11 +134,27 @@ For Development, set `UPSTASH_REDIS_REST_URL=http://127.0.0.1:18080` and use tha
 
 ## Where settings come from
 
-| Setting | Source and scope |
-| --- | --- |
-| Database | Neon connection details for the selected project. Use the pooled application role at runtime and a direct migration role only for schema changes. |
-| Authentication | Use the Neon Auth endpoint for the same project. Generate independent cookie and cron secrets per environment, for example with `openssl rand -hex 32` in a private terminal. Preserve existing values during a rename. |
-| Storage | Use the IDrive endpoint, region and key scoped to the correct document bucket. Keep backup credentials separate. |
-| Hosted services | Use the matching Redis service, Cloudflare widget and PDF token, Brevo sender and Sentry project. Build tokens stay server-side. |
-| Isolated browser tests | See [E2E setup](E2E_SETUP.md) for workflow aliases and destination checks. |
-| Backup and migration | See [deployment roles](DEPLOYMENT.md#database-roles) and the [recovery drill](APPLICATION_OPERATIONS_GUIDE.md#12-check-download-and-practise-recovery). Keep these credentials out of the application. |
+D = Development, S = Staging, P = Production. Use the isolated runner mapping for E2E. Each environment owns its credentials.
+
+| Settings | Where used | Retrieve or generate | Verify after a change |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL`, `SEO_INDEXING_ENABLED` | D S P | Local origin or matching Render service URL. Keep indexing off unless publication is approved. | Rebuild and check redirects, canonical URL and robots behaviour. |
+| `PORT`, `NODE_VERSION` | Hosted | Preserve the Render port. Production pins Node explicitly. Check Staging build logs against [.nvmrc](../.nvmrc) and the package engine. | Review the runtime line and successful port binding. |
+| `DATABASE_URL` | D S P | Neon → correct project and branch → Connect → bizfolio_app, pooling on | Check /health-db and read a known record. |
+| `DATABASE_URL_UNPOOLED` | Local migration process | Neon → bizfolio_migration, pooling off. Production uses the GitHub migration secret. | Check role and branch before an approved migration. Never add owner access to Render. |
+| `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` | D S P | Matching Neon Auth endpoint and an independent random secret per target | Match trusted origins and test a new session. Rotating the secret can invalidate sessions. |
+| `IDRIVE_E2_ENDPOINT`, `IDRIVE_E2_REGION`, `IDRIVE_E2_BUCKET_NAME`, `IDRIVE_E2_ACCESS_KEY`, `IDRIVE_E2_SECRET_KEY` | D S P | IDrive e2 → bucket details and Access Keys. Use the matching regional endpoint and one bucket-scoped pair. Save the secret on creation. | Check private access. Test upload and removal with synthetic data only on an approved target. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | D P | D uses local bridge token and proxy. P uses the matching Upstash REST pair. | Check protected health. Never flush a shared store. |
+| `STAGING_REDIS_INTERNAL_URL` | S only | Authenticated internal connection from ibf-staging-redis | Verify health after resume. Leave both Upstash keys absent. |
+| `NEXT_PUBLIC_LOGIN_TURNSTILE_SITE_KEY`, `LOGIN_TURNSTILE_SECRET_KEY` | S P | Cloudflare → Turnstile → matching widget and hostname | Rebuild. Check a fresh login and server validation in analytics. No recent traffic alone is inconclusive. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | S P | Cloudflare account and restricted rendering token for this target | Check a synthetic render on Staging and the archival result. |
+| `NEXT_PUBLIC_SUPPORT_EMAIL`, `BILLING_EMAIL`, optional `FEEDBACK_RECIPIENT_EMAIL` | D S P | Monitored inboxes. Feedback defaults to support. Use test recipients outside P. | Verify visible contact address. Test delivery only with permission. |
+| `BREVO_API_KEY`, `EMAIL_FROM` | P | Brevo API settings and verified sender | Check transactional logs for an intended recipient. Login codes use Neon separately. |
+| `CRON_SECRET` | D S P | Independent random secret. Keep Production Render, both cron-job.org Bearer headers and GitHub manual fallback aligned. | Check job history and completion, not just HTTP acceptance. |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | S P, label also in D | Sentry → project client keys and environment label | Check the correct browser and server project. |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | S P | Restricted build token and matching slugs | Check source map upload and release. The build derives `NEXT_PUBLIC_SENTRY_RELEASE` from Render commit metadata. |
+| `PLATFORM_ADMIN_EMAILS` or `PLATFORM_ADMIN_USER_IDS` | D S P | Verified email or exact Neon Auth user ID | Either grants access. Verify replacement in a fresh session before removing old access from both lists. Keep billing recipients current. |
+
+For a new cookie or cron secret use a password manager's cryptographically secure generator, for example 64 random hexadecimal characters. Generate separately each time. Never reuse provider tokens. Save privately before configuring consumers. Coordinate rotation, verify new access, then revoke the replaced credential. For a suspected compromise, contain access immediately. Keep every passphrase needed for retained archives. Rebuilding is essential after changing browser-visible values.
+
+For isolated aliases use [E2E setup](TESTING.md#isolated-e2e). For the direct backup and migration URLs see [database roles](APPLICATION_OPERATIONS_GUIDE.md#database-roles). Generate a fresh 32-byte random secret with `openssl rand -hex 32` only in a private terminal when a new secret is required.

@@ -106,5 +106,5 @@ The production-only check on 22 December 2026 (IST) during this documentation re
 
 1. Inspect [Dependabot](../../.github/dependabot.yml). npm checks are monthly, group minor and patch updates and cap open requests at three. npm majors and the listed authentication families are excluded from routine version updates. GitHub Actions has a separate monthly group without that npm ignore list.
 2. Review affected parents, changes to scripts and advisory ranges. Use Node 24.x and the package manager pinned in the manifest. Review manifest, workspace settings, patch and lockfile together. Do not edit generated resolutions manually.
-3. Run a frozen install, audit, typecheck, lint, tests and build. Include the compatibility checks above and [isolated E2E](../E2E_SETUP.md) for authentication changes. Compare overrides with the resolved dependency graph before removing them.
+3. Run a frozen install, audit, typecheck, lint, tests and build. Include the compatibility checks above and [isolated E2E](../TESTING.md#isolated-e2e) for authentication changes. Compare overrides with the resolved dependency graph before removing them.
 4. If validation fails, stop the release. Revert the reviewed dependency change as a unit, reinstall from the last good lockfile and rerun checks. Recheck whether rollback reintroduces a known advisory.

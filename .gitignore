@@ -4,6 +4,9 @@
 # Local agent skills
 .agents/
 
+# Private working records, including unresolved reviews
+/docs/workspace/
+
 # Common ignores
 node_modules/
 out/
