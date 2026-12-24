@@ -89,15 +89,14 @@ describe('OPT-003: Build & Dependency Hygiene Guards', () => {
 
     expect(
       violatingFiles,
-      'add images.remotePatterns and update docs/DEPLOYMENT.md OPT-003 section, then update this test',
+      'add images.remotePatterns and update docs/ARCHITECTURE.md OPT-003 section, then update this test',
     ).toEqual([]);
   });
 
-  it('asserts docs/DEPLOYMENT.md contains the heading "Build configuration decisions (OPT-003)"', () => {
-    const deploymentDocPath = path.join(rootDir, 'docs', 'DEPLOYMENT.md');
-    const docContent = fs.readFileSync(deploymentDocPath, 'utf8');
+  it('asserts docs/ARCHITECTURE.md contains the heading "Build configuration decisions (OPT-003)"', () => {
+    const architectureDocPath = path.join(rootDir, 'docs', 'ARCHITECTURE.md');
+    const docContent = fs.readFileSync(architectureDocPath, 'utf8');
 
     expect(docContent).toContain('## Build configuration decisions (OPT-003)');
   });
 });
-

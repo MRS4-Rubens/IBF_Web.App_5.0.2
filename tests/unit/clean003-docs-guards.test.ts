@@ -9,14 +9,11 @@ export const IN_SCOPE_DOCS = [
   'docs/ARCHITECTURE.md',
   'docs/DEVELOPMENT.md',
   'docs/ENVIRONMENT_VARIABLES.md',
-  'docs/DEPLOYMENT.md',
   'docs/APPLICATION_OPERATIONS_GUIDE.md',
   'docs/TESTING.md',
   'docs/GST_COMPLIANCE_NOTES.md',
   'docs/proposals/LONG_TERM_DATA_RETENTION.md',
-  'docs/E2E_SETUP.md',
   'docs/security/dependencies.md',
-  'e2e/README.md',
 ] as const;
 
 export const PATH_PREFIXES = [
@@ -108,6 +105,16 @@ function cleanPathToken(rawToken: string): string | null {
 }
 
 describe('CLEAN-003 Living Documentation Guards', () => {
+  it('SPEC: keep the recovery entry point and isolated runner safeguards discoverable', () => {
+    const operations = fs.readFileSync(path.join(ROOT, 'docs/APPLICATION_OPERATIONS_GUIDE.md'), 'utf8');
+    const testing = fs.readFileSync(path.join(ROOT, 'docs/TESTING.md'), 'utf8');
+    expect(operations).toMatch(/^## 12\. Check, download and practise recovery$/m);
+    expect(testing).toMatch(/^## Isolated E2E$/m);
+    expect(testing).toContain('E2E_DB_HOST_ALLOWLIST');
+    expect(testing).toContain('E2E_FORBIDDEN_DB_HOSTS');
+    expect(testing).toContain('(sql/install-e2e-verifier.sql)');
+  });
+
   it('SPEC: all backticked repo paths in living docs must exist on disk (or be allowlisted)', () => {
     const missingPaths: { doc: string; token: string; resolved: string }[] = [];
 

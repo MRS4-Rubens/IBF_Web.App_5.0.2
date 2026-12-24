@@ -56,7 +56,7 @@ jobs:
           if [ -n "$MISSING" ]; then
             # CI-01: fail loudly. This job only runs for same-repo PRs and manual runs (forks never get here), where
             # the secrets must exist. A skipped "Playwright E2E Suite" would count as passed for a required check.
-            echo "::error::E2E is not configured (missing:$MISSING). See docs/E2E_SETUP.md."
+            echo "::error::E2E is not configured (missing:$MISSING). See docs/TESTING.md (Isolated E2E)."
             echo "configured=false" >> "$GITHUB_OUTPUT"
             exit 1
           else
