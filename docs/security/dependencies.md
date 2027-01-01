@@ -58,14 +58,14 @@ Use [workspace policy](../../pnpm-workspace.yaml) for selectors and [the lockfil
 | htmlparser2 8.0.2 → domutils | 4.1.2 | No 3.x fix for GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr. Verify React Email plain-text conversion in `tests/unit/subscription-request-email.test.ts`. Remove the override when the parent resolves a patched release directly. |
 | brace-expansion majors 1, 2, 5 | ^1.1.21, ^2.1.7, ^5.0.12 | Constrain parser versions. Verify glob matching and builds. |
 | browserslist, baseline-browser-mapping | ^4.29.5, ^2.11.35 | Align browser data used by build tools. Check CSS and browser tests. |
-| fast-uri 3, js-yaml 4 | ^3.1.9, ^4.3.2 | Keep URI and YAML parsers on reviewed floors. Check tooling. |
+| fast-uri 3, js-yaml 4 | ^3.1.9, ^4.3.3 | Keep URI and YAML parsers on reviewed floors (`js-yaml` fixes GHSA-2xrw-5p2q-h55j). Check tooling. |
 | nanoid 3, postcss 8, source-map-js | ^3.3.20, ^8.5.34, ^1.2.2 | ID generation, CSS processing and source maps. Verify build and source map handling. |
 | zod 4, hono | ^4.6.7, ^4.13.17 | Validation and request handling. Run schema and API tests. |
 | cross-spawn 7 | ^7.1.1 | Command execution dependency. Check CI scripts on Windows and Linux. |
-| archiver-utils 2.1.0 and 3.0.4 → glob | 14.0.6 | Both consume the retained glob.sync API. Test workbook exports. |
+| archiver-utils 2.1.0 and 3.0.4 → glob | ^15.0.14 | Both consume the retained `glob.sync` API (fixes GHSA-c6wh-w8c3-cv3g, GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v, GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3). Test workbook exports. |
 | exceljs 4.4.0 → unzipper | 0.12.5 | Keep streaming Parse support while removing the older file handling chain. Test workbook imports. |
-| uuid below 11.1.1, minimatch 7 to below 11.0.7 | ^11.1.1, ^11.0.7 | Cross-major compatibility exceptions. Exercise ExcelJS UUID generation and matching. |
-| glob 9 to below 14.0.6, esbuild below 0.25.0 | ^14.0.6, ^0.25.0 | Matching and build tooling. Exercise bundling and migration tooling. |
+| uuid below 11.1.1, minimatch 7 to below 11.0.25 | ^11.1.1, ^11.0.25 | Cross-major compatibility exceptions (`minimatch` also pulls `@isaacs/nonrecursive-glob-match` >= 1.1.11). Exercise ExcelJS UUID generation and matching. |
+| glob 9 to below 15.0.14, esbuild below 0.25.0 | ^15.0.14, ^0.25.0 | Matching and build tooling (`@sentry/bundler-plugins` consumes the retained `glob` API). Exercise bundling and migration tooling. |
 | Neon and Better Auth peer alignment | Exact versions in section 1 | Preserve shared type identity. Recheck against each new SDK. |
 
 The patch is applied by pnpm during installation. Review the six build-script permissions separately when adding dependencies. A successful audit does not authorize a new lifecycle script.
